@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <title>うんこスネーク｜食えば食うほど、逃げ場がなくなる。</title>
+  <meta name="description" content="エサを食べると体が伸びる。たまったら好きなタイミングでうんこ。でも自分のうんこにぶつかったらアウト！スマホで遊べる無料のうんこゲーム。">
+  <meta name="theme-color" content="#FFE3B8">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="うんこスネーク">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="うんこスネーク">
+  <meta property="og:title" content="うんこスネーク｜食えば食うほど、逃げ場がなくなる。">
+  <meta property="og:description" content="エサを食べると体が伸びる。たまったら好きなタイミングでうんこ。でも自分のうんこにぶつかったらアウト！">
+  <meta property="og:url" content="https://cadmium2525.github.io/unko-snake/">
+  <meta property="og:image" content="https://cadmium2525.github.io/unko-snake/ogp.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="うんこスネーク">
+  <meta name="twitter:description" content="食えば食うほど、逃げ場がなくなる。">
+  <meta name="twitter:image" content="https://cadmium2525.github.io/unko-snake/ogp.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app" class="ctl-swipe">
+    <header id="hud">
+      <button id="btnPause" class="icon-btn" aria-label="一時停止">⏸</button>
+      <div class="hud-box main"><span class="lbl">SCORE</span><span id="hudScore">0</span></div>
+      <div class="hud-box"><span class="lbl">BEST</span><span id="hudBest">0</span></div>
+      <div class="hud-box"><span class="lbl">Lv</span><span id="hudLevel">1</span></div>
+    </header>
+    <div id="gaugeRow">
+      <span id="gaugeFace">😊</span>
+      <div id="gauge">
+        <div id="gaugeFill"></div>
+        <i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i>
+      </div>
+      <span id="gaugeLabel">へいき</span>
+    </div>
+
+    <main id="stage">
+      <canvas id="board"></canvas>
+      <div id="chips"></div>
+      <div id="banner"></div>
+      <div id="toast"></div>
+    </main>
+
+    <footer id="controls">
+      <div class="ctl-side left"><span id="poopCount">💩×0</span></div>
+      <div id="dpad">
+        <button data-dir="up" class="d-up" aria-label="上">▲</button>
+        <button data-dir="left" class="d-left" aria-label="左">◀</button>
+        <button data-dir="right" class="d-right" aria-label="右">▶</button>
+        <button data-dir="down" class="d-down" aria-label="下">▼</button>
+      </div>
+      <button id="btnPoop" class="disabled" aria-label="うんこする">
+        <span class="inner"><span class="emoji">💩</span><span class="txt" id="poopTxt">まだ</span></span>
+      </button>
+      <div class="ctl-side right"><span id="lenCount">🐍 4</span></div>
+    </footer>
+
+    <!-- タイトル -->
+    <section id="scrTitle" class="overlay title show">
+      <div class="title-wrap">
+        <div class="logo">
+          <div class="logo-poop">💩</div>
+          <h1><span class="l1">うんこ</span><span class="l2">スネーク</span></h1>
+          <p class="catch">食えば食うほど、逃げ場がなくなる。</p>
+        </div>
+        <button class="btn big primary" data-go="modes">▶ あそぶ</button>
+        <div class="title-best" id="titleBest"></div>
+        <div class="menu-grid">
+          <button class="btn sub" data-go="howto">📖<span>あそびかた</span></button>
+          <button class="btn sub" data-go="achv">🏆<span>称号 <b id="achvCount">0</b></span></button>
+          <button class="btn sub" data-go="skins">🎨<span>スキン</span></button>
+          <button class="btn sub" data-go="settings">⚙️<span>設定</span></button>
+        </div>
+        <p class="tiny" id="installHint">ホーム画面に追加するとアプリみたいに遊べるよ</p>
+      </div>
+    </section>
+
+    <!-- モード選択 -->
+    <section id="scrModes" class="overlay">
+      <div class="panel">
+        <h2>モードをえらぶ</h2>
+        <div id="modeList" class="mode-list"></div>
+        <button class="btn ghost" data-go="title">もどる</button>
+      </div>
+    </section>
+
+    <!-- あそびかた -->
+    <section id="scrHowto" class="overlay">
+      <div class="panel scroll">
+        <h2>あそびかた</h2>
+        <ol class="rules">
+          <li><b>スワイプ</b>（または十字キー）でヘビを動かそう</li>
+          <li>エサを食べると<b>体がのびて</b>、おなかに<b>便意</b>がたまる</li>
+          <li>便意が25%をこえたら <b>💩ボタン</b> でいつでもうんこ！ためるほど大きく高得点</li>
+          <li>うんこは<b>しっぽの位置</b>に出る。体は短くなるけど、うんこはずっと残る…</li>
+          <li>100%になると<b>ガマン</b>スタート。ガマンするほどボーナス！でも限界をこえると<b>もらす</b></li>
+          <li><b>自分のうんこ・壁・自分の体</b>にぶつかるとゲームオーバー</li>
+          <li>🚽 <b>トイレ</b>に入ると、うんこが残らず得点3倍！</li>
+          <li>うんこのすぐ横を通ると<b>ニアミス</b>ボーナス。スリルを楽しもう</li>
+          <li>続けて食べると<b>コンボ</b>で得点アップ</li>
+        </ol>
+        <h3>アイテム・イベント</h3>
+        <div id="itemList" class="item-list"></div>
+        <h3>うんこの大きさ</h3>
+        <div id="tierList" class="item-list"></div>
+        <p class="tiny">PCは矢印キー/WASDで移動、スペースでうんこ、Pで一時停止</p>
+        <button class="btn ghost" data-go="back">もどる</button>
+      </div>
+    </section>
+
+    <!-- 称号 -->
+    <section id="scrAchv" class="overlay">
+      <div class="panel scroll">
+        <h2>称号コレクション <small id="achvProg"></small></h2>
+        <div id="achvList" class="achv-list"></div>
+        <div id="totalsBox" class="totals"></div>
+        <button class="btn ghost" data-go="title">もどる</button>
+      </div>
+    </section>
+
+    <!-- スキン -->
+    <section id="scrSkins" class="overlay">
+      <div class="panel scroll">
+        <h2>スキン</h2>
+        <p class="tiny">称号をあつめると新しいスキンが使えるよ</p>
+        <div id="skinList" class="skin-list"></div>
+        <button class="btn ghost" data-go="title">もどる</button>
+      </div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="scrSettings" class="overlay">
+      <div class="panel">
+        <h2>設定</h2>
+        <div class="setting">
+          <span>操作方法</span>
+          <div class="seg" id="setControl">
+            <button data-v="swipe">スワイプ</button>
+            <button data-v="dpad">十字キー</button>
+          </div>
+        </div>
+        <div class="setting"><span>効果音</span><button class="toggle" id="setSound"></button></div>
+        <div class="setting"><span>BGM</span><button class="toggle" id="setBgm"></button></div>
+        <div class="setting" id="rowVibe"><span>振動</span><button class="toggle" id="setVibe"></button></div>
+        <p class="tiny">※ iPhoneはマナーモード中だと音が出ません</p>
+        <button class="btn danger small" id="btnReset">データをリセット</button>
+        <button class="btn ghost" data-go="back">もどる</button>
+      </div>
+    </section>
+
+    <!-- はじめての人向け -->
+    <section id="scrTutorial" class="overlay">
+      <div class="panel tutorial">
+        <h2>はじめての方へ</h2>
+        <div class="tut-row"><span class="tut-emoji">👆</span><p><b>スワイプ</b>で移動</p></div>
+        <div class="tut-row"><span class="tut-emoji">🍎</span><p>食べると<b>のびる</b>＆<b>便意</b>がたまる</p></div>
+        <div class="tut-row"><span class="tut-emoji">💩</span><p>下の<b>うんこボタン</b>で出す！<br>ためるほど高得点</p></div>
+        <div class="tut-row"><span class="tut-emoji">💥</span><p>自分のうんこに<b>ぶつかったらアウト</b></p></div>
+        <div class="tut-row"><span class="tut-emoji">🚽</span><p>トイレでするとうんこが残らない＆<b>3倍</b></p></div>
+        <button class="btn big primary" id="btnTutOk">わかった！</button>
+      </div>
+    </section>
+
+    <!-- 一時停止 -->
+    <section id="scrPause" class="overlay">
+      <div class="panel">
+        <h2>一時停止</h2>
+        <button class="btn big primary" id="btnResume">▶ つづける</button>
+        <button class="btn" id="btnRestart">↻ さいしょから</button>
+        <button class="btn ghost" id="btnQuit">タイトルへ</button>
+      </div>
+    </section>
+
+    <!-- リザルト -->
+    <section id="scrResult" class="overlay">
+      <div class="panel scroll result" id="resultPanel"></div>
+    </section>
+  </div>
+
+  <noscript>このゲームを遊ぶにはJavaScriptを有効にしてください。</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
