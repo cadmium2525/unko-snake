@@ -3,12 +3,21 @@
 const KEY = 'unko-snake-v1';
 
 const defaults = () => ({
-  settings: { control: 'swipe', sound: true, bgm: true, vibe: true },
-  best: { normal: 0, easy: 0, daily: {} },
-  totals: { plays: 0, poops: 0, toilets: 0, forced: 0, golden: 0, coins: 0, flies: 0, foods: 0, mushrooms: 0, score: 0 },
+  settings: { control: 'swipe', sound: true, bgm: true, vibe: true, caster: true },
+  best: { normal: 0, easy: 0, hard: 0, daily: {} },
+  totals: {
+    plays: 0, poops: 0, toilets: 0, forced: 0, golden: 0, coins: 0, flies: 0, foods: 0, mushrooms: 0, score: 0,
+    jumps: 0, dodges: 0, clutch: 0, rivals: 0, rivalByPoop: 0, rivalByBody: 0,
+    missionDays: 0, challengeWins: 0, buys: 0, earned: 0,
+  },
   achievements: {},
   skin: 'green',
+  wallet: 0, // うんコイン
+  owned: { hats: ['none'], poops: ['brown'] },
+  equip: { hat: 'none', poop: 'brown' },
+  missions: null,
   tutorialDone: false,
+  tutorial2Done: false,
 });
 
 function merge(base, over) {

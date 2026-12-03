@@ -36,7 +36,7 @@
     <header id="hud">
       <button id="btnPause" class="icon-btn" aria-label="一時停止">⏸</button>
       <div class="hud-box main"><span class="lbl">SCORE</span><span id="hudScore">0</span></div>
-      <div class="hud-box"><span class="lbl">BEST</span><span id="hudBest">0</span></div>
+      <div class="hud-box" id="hudBestBox"><span class="lbl" id="hudBestLbl">BEST</span><span id="hudBest">0</span></div>
       <div class="hud-box"><span class="lbl">Lv</span><span id="hudLevel">1</span></div>
     </header>
     <div id="gaugeRow">
@@ -53,10 +53,13 @@
       <div id="chips"></div>
       <div id="banner"></div>
       <div id="toast"></div>
+      <div id="caster"></div>
     </main>
 
     <footer id="controls">
-      <div class="ctl-side left"><span id="poopCount">💩×0</span></div>
+      <div class="ctl-side left">
+        <button id="btnFart" aria-label="おならジャンプ"><span class="fe">💨</span><b id="fartCount">1</b><span class="ft">ジャンプ</span></button>
+      </div>
       <div id="dpad">
         <button data-dir="up" class="d-up" aria-label="上">▲</button>
         <button data-dir="left" class="d-left" aria-label="左">◀</button>
@@ -66,7 +69,7 @@
       <button id="btnPoop" class="disabled" aria-label="うんこする">
         <span class="inner"><span class="emoji">💩</span><span class="txt" id="poopTxt">まだ</span></span>
       </button>
-      <div class="ctl-side right"><span id="lenCount">🐍 4</span></div>
+      <div class="ctl-side right"><span id="poopCount">💩×0</span><span id="lenCount">🐍 4</span></div>
     </footer>
 
     <!-- タイトル -->
@@ -80,11 +83,13 @@
         <button class="btn big primary" data-go="modes">▶ あそぶ</button>
         <div class="title-best" id="titleBest"></div>
         <div class="menu-grid">
-          <button class="btn sub" data-go="howto">📖<span>あそびかた</span></button>
+          <button class="btn sub" data-go="missions">📋<span>ミッション <b id="missionCount">0/3</b></span></button>
+          <button class="btn sub" data-go="shop">🛍️<span>きせかえ</span></button>
           <button class="btn sub" data-go="achv">🏆<span>称号 <b id="achvCount">0</b></span></button>
-          <button class="btn sub" data-go="skins">🎨<span>スキン</span></button>
+          <button class="btn sub" data-go="howto">📖<span>あそびかた</span></button>
           <button class="btn sub" data-go="settings">⚙️<span>設定</span></button>
         </div>
+        <div class="wallet" id="titleWallet">🪙 0</div>
         <p class="tiny" id="installHint">ホーム画面に追加するとアプリみたいに遊べるよ</p>
       </div>
     </section>
@@ -109,6 +114,9 @@
           <li>うんこは<b>しっぽの位置</b>に出る。体は短くなるけど、うんこはずっと残る…</li>
           <li>100%になると<b>ガマン</b>スタート。ガマンするほどボーナス！でも限界をこえると<b>もらす</b></li>
           <li><b>自分のうんこ・壁・自分の体</b>にぶつかるとゲームオーバー</li>
+          <li>限界の<b>ギリギリ（残り0.7秒）</b>で出すと得点2倍！</li>
+          <li>💨 <b>おならジャンプ</b>（ボタン or 画面ダブルタップ）で2マス飛びこえられる。ストックは🍠で増える</li>
+          <li>😈 <b>ライバル</b>が出たら要注意。しっぽ側にうんこを置いたり、体で通せんぼしてたおそう</li>
           <li>🚽 <b>トイレ</b>に入ると、うんこが残らず得点3倍！</li>
           <li>うんこのすぐ横を通ると<b>ニアミス</b>ボーナス。スリルを楽しもう</li>
           <li>続けて食べると<b>コンボ</b>で得点アップ</li>
@@ -117,7 +125,7 @@
         <div id="itemList" class="item-list"></div>
         <h3>うんこの大きさ</h3>
         <div id="tierList" class="item-list"></div>
-        <p class="tiny">PCは矢印キー/WASDで移動、スペースでうんこ、Pで一時停止</p>
+        <p class="tiny">PCは矢印キー/WASDで移動、スペースでうんこ、X/Shiftでおならジャンプ、Pで一時停止</p>
         <button class="btn ghost" data-go="back">もどる</button>
       </div>
     </section>
@@ -132,14 +140,37 @@
       </div>
     </section>
 
-    <!-- スキン -->
-    <section id="scrSkins" class="overlay">
+    <!-- きせかえ -->
+    <section id="scrShop" class="overlay">
       <div class="panel scroll">
-        <h2>スキン</h2>
-        <p class="tiny">称号をあつめると新しいスキンが使えるよ</p>
+        <h2>きせかえ <small class="wallet-chip" id="shopWallet">🪙 0</small></h2>
+        <div class="seg tabs" id="shopTabs">
+          <button data-tab="snake">🐍 ヘビ</button>
+          <button data-tab="hat">🎩 ぼうし</button>
+          <button data-tab="poop">💩 うんこ</button>
+        </div>
+        <p class="tiny" id="shopHint"></p>
         <div id="skinList" class="skin-list"></div>
+        <div id="shopConfirm" class="shop-confirm"></div>
         <button class="btn ghost" data-go="title">もどる</button>
       </div>
+    </section>
+
+    <!-- ミッション -->
+    <section id="scrMissions" class="overlay">
+      <div class="panel scroll">
+        <h2>今日のミッション <small id="missionDate"></small></h2>
+        <div id="missionList" class="mission-list"></div>
+        <div class="mission-bonus" id="missionBonus"></div>
+        <p class="tiny">ミッションは毎日0時に入れかわるよ。クリアでうんコイン🪙がもらえる！<br>うんコインは「きせかえ」で使えます</p>
+        <button class="btn big primary" data-go="modes">▶ あそぶ</button>
+        <button class="btn ghost" data-go="title">もどる</button>
+      </div>
+    </section>
+
+    <!-- 挑戦状 -->
+    <section id="scrChallenge" class="overlay">
+      <div class="panel challenge" id="challengePanel"></div>
     </section>
 
     <!-- 設定 -->
@@ -156,6 +187,7 @@
         <div class="setting"><span>効果音</span><button class="toggle" id="setSound"></button></div>
         <div class="setting"><span>BGM</span><button class="toggle" id="setBgm"></button></div>
         <div class="setting" id="rowVibe"><span>振動</span><button class="toggle" id="setVibe"></button></div>
+        <div class="setting"><span>実況</span><button class="toggle" id="setCaster"></button></div>
         <p class="tiny">※ iPhoneはマナーモード中だと音が出ません</p>
         <button class="btn danger small" id="btnReset">データをリセット</button>
         <button class="btn ghost" data-go="back">もどる</button>
@@ -164,13 +196,14 @@
 
     <!-- はじめての人向け -->
     <section id="scrTutorial" class="overlay">
-      <div class="panel tutorial">
+      <div class="panel scroll tutorial">
         <h2>はじめての方へ</h2>
         <div class="tut-row"><span class="tut-emoji">👆</span><p><b>スワイプ</b>で移動</p></div>
         <div class="tut-row"><span class="tut-emoji">🍎</span><p>食べると<b>のびる</b>＆<b>便意</b>がたまる</p></div>
         <div class="tut-row"><span class="tut-emoji">💩</span><p>下の<b>うんこボタン</b>で出す！<br>ためるほど高得点</p></div>
         <div class="tut-row"><span class="tut-emoji">💥</span><p>自分のうんこに<b>ぶつかったらアウト</b></p></div>
-        <div class="tut-row"><span class="tut-emoji">🚽</span><p>トイレでするとうんこが残らない＆<b>3倍</b></p></div>
+        <div class="tut-row"><span class="tut-emoji">💨</span><p><b>おならジャンプ</b>でうんこを飛びこえる<br><small>ボタン or 画面をダブルタップ</small></p></div>
+        <div class="tut-row"><span class="tut-emoji">😈</span><p><b>ライバル</b>はうんこや体でジャマしてたおせ！</p></div>
         <button class="btn big primary" id="btnTutOk">わかった！</button>
       </div>
     </section>
@@ -179,6 +212,7 @@
     <section id="scrPause" class="overlay">
       <div class="panel">
         <h2>一時停止</h2>
+        <div id="pauseMissions" class="mission-list mini"></div>
         <button class="btn big primary" id="btnResume">▶ つづける</button>
         <button class="btn" id="btnRestart">↻ さいしょから</button>
         <button class="btn ghost" id="btnQuit">タイトルへ</button>

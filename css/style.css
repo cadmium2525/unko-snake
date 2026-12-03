@@ -219,8 +219,8 @@ button {
 }
 
 #toast {
-  position: absolute;
-  top: 8px;
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 84px);
   left: 50%;
   transform: translate(-50%, -140%);
   background: var(--ink);
@@ -232,7 +232,7 @@ button {
   max-width: 94%;
   overflow: hidden;
   text-overflow: ellipsis;
-  z-index: 6;
+  z-index: 40;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
@@ -241,6 +241,38 @@ button {
 }
 
 #toast.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; }
+
+#caster {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: rgba(74, 44, 23, .84);
+  color: #fff;
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 99px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+}
+
+#caster.show { animation: casterIn 2.8s ease-out forwards; }
+@keyframes casterIn {
+  0% { opacity: 0; transform: translate(-50%, 10px); }
+  8% { opacity: 1; transform: translate(-50%, 0); }
+  85% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 0); }
+}
+
+.hud-box.target { background: #FFE9F1; }
+.hud-box.target .lbl { color: #D6336C; }
+.hud-box.target.win { background: #DFF7D2; }
+.hud-box.target.win .lbl { color: var(--green-d); }
 
 /* ---------- CONTROLS ---------- */
 #controls {
@@ -260,17 +292,63 @@ button {
   white-space: nowrap;
 }
 
-.ctl-side.left { text-align: right; }
-.ctl-side.right { text-align: left; }
+.ctl-side.left { display: flex; justify-content: flex-end; }
+.ctl-side.right { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 14px; }
+
+#btnFart {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: #fff;
+  box-shadow: 0 5px 0 #CDB9E8, 0 8px 16px var(--shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: transform .08s;
+}
+
+#btnFart .fe { font-family: var(--emoji); font-size: 28px; line-height: 1; }
+#btnFart .ft { font-size: 9px; color: #8A6BB8; margin-top: 1px; }
+#btnFart b {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  background: #9B6BDF;
+  color: #fff;
+  font-size: 14px;
+  line-height: 24px;
+  text-align: center;
+  box-shadow: 0 2px 0 #6E4699;
+}
+
+#btnFart.empty .fe { filter: grayscale(1) opacity(.4); }
+#btnFart.empty b { background: #C9BBD9; box-shadow: none; }
+#btnFart.empty .ft { color: #B9A58C; }
+#btnFart.air { animation: fartAir .5s ease-out infinite; }
+#btnFart:active, #btnFart.press { transform: scale(.9); }
+#btnFart.nope { animation: nope .35s; }
+@keyframes fartAir { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 
 #dpad { display: none; }
 
-.ctl-dpad #controls { height: 168px; justify-content: space-between; padding: 6px 22px 10px; }
-.ctl-dpad .ctl-side { display: none; }
+.ctl-dpad #controls { height: 168px; justify-content: space-between; gap: 8px; padding: 6px 14px 10px; }
+.ctl-dpad .ctl-side.right { display: none; }
+.ctl-dpad .ctl-side.left { order: 2; flex: 0 0 auto; align-self: flex-start; margin-top: 6px; }
+.ctl-dpad #dpad { order: 1; }
+.ctl-dpad #btnPoop { order: 3; }
+.ctl-dpad #btnFart { width: 58px; height: 58px; }
+.ctl-dpad #btnFart .fe { font-size: 24px; }
 .ctl-dpad #dpad {
   display: grid;
-  grid-template-columns: repeat(3, 50px);
-  grid-template-rows: repeat(3, 50px);
+  grid-template-columns: repeat(3, 48px);
+  grid-template-rows: repeat(3, 48px);
   gap: 2px;
 }
 
@@ -304,7 +382,7 @@ button {
   transition: transform .08s;
 }
 
-.ctl-dpad #btnPoop { width: 118px; height: 118px; }
+.ctl-dpad #btnPoop { width: 108px; height: 108px; }
 
 #btnPoop .inner {
   position: absolute;
@@ -442,9 +520,12 @@ button {
 
 .title-best { text-align: center; font-size: 14px; color: var(--ink2); min-height: 1em; }
 
-.menu-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.btn.sub { padding: 10px 2px 8px; font-size: 22px; font-family: var(--emoji), var(--font); display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 14px; background: #fff; }
-.btn.sub span { font-family: var(--font); font-size: 11px; }
+.menu-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.btn.sub { padding: 9px 1px 7px; font-size: 22px; font-family: var(--emoji), var(--font); display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 14px; background: #fff; }
+.btn.sub span { font-family: var(--font); font-size: 10px; line-height: 1.2; text-align: center; }
+.btn.sub b { display: block; font-size: 10px; color: var(--accent-d); }
+.wallet { text-align: center; font-size: 14px; color: #A87800; }
+.wallet-chip { display: inline-block; background: #FFF4C2; color: #A87800 !important; border-radius: 99px; padding: 2px 10px; font-size: 14px; vertical-align: middle; }
 
 /* モード */
 .mode-list { display: flex; flex-direction: column; gap: 10px; }
@@ -467,6 +548,8 @@ button {
 .mode-card .md { font-size: 12px; color: var(--ink2); font-weight: 500; margin-top: 2px; }
 .mode-card .mb { font-size: 12px; color: var(--accent-d); margin-top: 2px; }
 .mode-card.daily { border-color: #FFC27A; background: #FFF4E2; }
+.mode-card.hard { border-color: #FF9C9C; background: #FFF0F0; }
+.mode-card.easy { border-color: #CDE8B8; }
 
 /* あそびかた */
 .rules { margin: 0; padding-left: 1.3em; font-size: 14px; font-weight: 500; line-height: 1.6; }
@@ -515,6 +598,53 @@ button {
 .skin .sl { font-size: 9px; color: var(--ink2); font-weight: 500; text-align: center; line-height: 1.25; min-height: 2.5em; }
 .skin.sel { border-color: var(--accent); background: #FFF0DE; }
 .skin.locked canvas { filter: grayscale(1) brightness(1.15) opacity(.5); }
+.skin.buy .sl { color: #A87800; font-size: 12px; font-weight: 900; min-height: 0; }
+.tabs { justify-content: center; }
+.tabs button { flex: 1; font-size: 14px; }
+.shop-confirm {
+  display: none;
+  position: sticky;
+  bottom: 0;
+  background: #4A2C17;
+  color: #fff;
+  border-radius: 16px;
+  padding: 10px 12px;
+  font-size: 14px;
+  text-align: center;
+  box-shadow: 0 6px 16px var(--shadow);
+  z-index: 2;
+}
+
+.shop-confirm.show { display: block; animation: fadeIn .2s; }
+.shop-confirm .row { display: flex; gap: 8px; margin-top: 8px; }
+.shop-confirm .btn { box-shadow: none; }
+.shop-confirm .btn:not(.primary) { background: #fff; color: var(--ink); }
+
+/* ミッション */
+.mission-list { display: flex; flex-direction: column; gap: 8px; }
+.mission { display: flex; align-items: center; gap: 10px; background: #FFF8EE; border-radius: 14px; padding: 8px 10px; }
+.mission .me { font-family: var(--emoji); font-size: 26px; flex: 0 0 auto; }
+.mission .mm { flex: 1; min-width: 0; }
+.mission .mt { font-size: 13px; line-height: 1.3; }
+.mission .bar { height: 8px; background: #F1E3CC; border-radius: 99px; overflow: hidden; margin-top: 4px; }
+.mission .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.mission .mp { font-size: 10px; color: var(--ink2); margin-top: 2px; font-weight: 500; }
+.mission .mr { font-size: 13px; color: #A87800; flex: 0 0 auto; }
+.mission.done { background: #EAF8E0; }
+.mission.done .bar i { background: var(--green); }
+.mission-bonus { text-align: center; font-size: 13px; background: #FFF4C2; border-radius: 12px; padding: 8px; }
+.mission-list.mini .mission { padding: 5px 8px; }
+.mission-list.mini .me { font-size: 20px; }
+.mission-list.mini .mt { font-size: 12px; }
+.mini-h { font-size: 12px; color: var(--ink2); text-align: center; }
+
+/* 挑戦状 */
+.challenge { text-align: center; align-items: stretch; }
+.challenge .ch-icon { font-family: var(--emoji); font-size: 56px; line-height: 1; animation: bounce 1.2s ease-in-out infinite; }
+.challenge .ch-mode { font-size: 15px; color: var(--ink2); }
+.challenge .ch-score { font-size: 60px; line-height: 1; color: #D6336C; -webkit-text-stroke: 6px #fff; paint-order: stroke fill; filter: drop-shadow(0 4px 0 rgba(74, 44, 23, .2)); }
+.challenge .ch-score small { font-size: 20px; }
+.challenge .ch-msg { margin: 0; font-size: 15px; }
 
 /* 設定 */
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 16px; padding: 6px 2px; border-bottom: 2px dashed var(--line); }
@@ -553,6 +683,18 @@ button {
 .new-achv div { margin: 2px 0; }
 .share-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
 .share-row .btn { font-size: 13px; padding: 10px 4px; }
+.btn.duel { background: #FFE9F1; color: #D6336C; box-shadow: 0 5px 0 #F5B8CD; font-size: 15px; padding: 10px; }
+.chal { border-radius: 12px; padding: 6px; font-size: 15px; }
+.chal small { display: block; font-size: 11px; color: var(--ink2); }
+.chal.win { background: #DFF7D2; color: var(--green-d); }
+.chal.lose { background: #FFE9F1; color: #D6336C; }
+.coin-box { background: #FFF4C2; border-radius: 12px; padding: 6px 8px; }
+.coin-box .cb-main { font-size: 17px; color: #A87800; }
+.coin-box .cb-sub { font-size: 10px; color: var(--ink2); font-weight: 500; }
+.res-missions { background: #EAF8E0; border-radius: 12px; padding: 6px 8px; font-size: 12px; text-align: left; }
+.res-missions div { margin: 2px 0; }
+.res-missions b { color: #A87800; }
+.res-missions .all { color: var(--green-d); }
 
 @media (min-height: 760px) {
   #banner { font-size: 34px; }
@@ -564,7 +706,10 @@ button {
   #btnPoop .emoji { font-size: 32px; }
   .ctl-dpad #controls { height: 140px; }
   .ctl-dpad #dpad { grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(3, 42px); }
-  .ctl-dpad #btnPoop { width: 96px; height: 96px; }
+  .ctl-dpad #btnPoop { width: 92px; height: 92px; }
+  #btnFart { width: 56px; height: 56px; }
+  #btnFart .fe { font-size: 24px; }
+  .ctl-dpad #btnFart { width: 50px; height: 50px; }
   .logo-poop { font-size: 48px; }
   .logo h1 { font-size: 42px; }
   .logo .l1 { font-size: 46px; }
@@ -576,5 +721,5 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .logo-poop, #btnPoop.ready, .result .record { animation: none; }
+  .logo-poop, #btnPoop.ready, .result .record, #btnFart.air, .challenge .ch-icon { animation: none; }
 }

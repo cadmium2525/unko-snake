@@ -1,5 +1,5 @@
 // Canvas描画（ヘビ・うんこ・アイテム・エフェクト）
-import { ITEM_DEFS } from './data.js';
+import { ITEM_DEFS, STAGES, RIVAL_SKIN } from './data.js';
 
 export const FONT = '"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic","Meiryo",sans-serif';
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Segoe UI Symbol",sans-serif';
@@ -20,12 +20,15 @@ export function skinColor(skin, i, now) {
   return skin.colors[i % skin.colors.length];
 }
 
-function drawPoopShape(c, s, kind) {
-  const P = {
-    brown: { base: '#8B5A2B', mid: '#9A6634', top: '#A8723C', hi: 'rgba(255,220,170,.55)', line: '#5A3516' },
-    gold: { base: '#F2B620', mid: '#FFCD3C', top: '#FFDE6E', hi: 'rgba(255,255,235,.9)', line: '#A87500' },
-    mess: { base: '#76482A', mid: '#80502C', top: '#8C5A33', hi: 'rgba(255,220,170,.4)', line: '#432611' },
-  }[kind];
+const POOP_PAL = {
+  brown: { base: '#8B5A2B', mid: '#9A6634', top: '#A8723C', hi: 'rgba(255,220,170,.55)', line: '#5A3516' },
+  gold: { base: '#F2B620', mid: '#FFCD3C', top: '#FFDE6E', hi: 'rgba(255,255,235,.9)', line: '#A87500' },
+  mess: { base: '#76482A', mid: '#80502C', top: '#8C5A33', hi: 'rgba(255,220,170,.4)', line: '#432611' },
+  rival: { base: '#6E4699', mid: '#7D54AB', top: '#9168BF', hi: 'rgba(235,215,255,.55)', line: '#33184F' },
+};
+
+export function drawPoopShape(c, s, kind, pal = null) {
+  const P = pal || POOP_PAL[kind];
   c.save();
   c.translate(0.1 * s, 0.1 * s);
   const lw = Math.max(1, s * 0.055);
@@ -97,6 +100,45 @@ function drawPoopShape(c, s, kind) {
   c.beginPath();
   c.ellipse(0.5 * s, 0.42 * s, 0.15 * s, 0.06 * s, 0, Math.PI * 1.1, Math.PI * 1.45);
   c.stroke();
+  if (kind === 'rival') {
+    // ツノ
+    c.fillStyle = '#FF4F7B';
+    for (const sd of [-1, 1]) {
+      c.beginPath();
+      c.moveTo((0.5 + sd * 0.13) * s, 0.36 * s);
+      c.lineTo((0.5 + sd * 0.27) * s, 0.16 * s);
+      c.lineTo((0.5 + sd * 0.22) * s, 0.4 * s);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    }
+    // おこった顔
+    c.fillStyle = '#fff';
+    for (const ex of [0.4, 0.6]) {
+      c.beginPath();
+      c.ellipse(ex * s, 0.59 * s, 0.065 * s, 0.06 * s, 0, 0, TAU);
+      c.fill();
+    }
+    c.fillStyle = '#1C0A2E';
+    for (const ex of [0.41, 0.59]) {
+      c.beginPath();
+      c.arc(ex * s, 0.6 * s, 0.035 * s, 0, TAU);
+      c.fill();
+    }
+    c.strokeStyle = '#1C0A2E';
+    c.lineWidth = Math.max(1, s * 0.04);
+    c.beginPath();
+    c.moveTo(0.31 * s, 0.5 * s);
+    c.lineTo(0.46 * s, 0.55 * s);
+    c.moveTo(0.69 * s, 0.5 * s);
+    c.lineTo(0.54 * s, 0.55 * s);
+    c.stroke();
+    c.beginPath();
+    c.arc(0.5 * s, 0.71 * s, 0.06 * s, 1.15 * Math.PI, 1.85 * Math.PI);
+    c.stroke();
+    c.restore();
+    return;
+  }
   // かお
   c.fillStyle = '#fff';
   for (const ex of [0.4, 0.6]) {
@@ -155,6 +197,14 @@ export class Renderer {
     this.shakeMag = 0;
     this.flash = 0;
     this.flashColor = '#fff';
+    this.poopStyle = null;
+    this.curStage = null;
+    this.prevStage = null;
+    this.stageFade = 0;
+  }
+
+  setPoopStyle(style) {
+    this.poopStyle = style && style.pal ? style : null;
   }
 
   setGrid(cols, rows) {
@@ -186,6 +236,9 @@ export class Renderer {
     this.floaters = [];
     this.shakeMag = 0;
     this.flash = 0;
+    this.curStage = null;
+    this.prevStage = null;
+    this.stageFade = 0;
   }
 
   // ---- キャッシュ ----
@@ -203,32 +256,112 @@ export class Renderer {
     return s;
   }
 
-  bgSprite() {
-    return this.sprite('bg', this.W, this.H, (c, w, h) => {
+  bgSprite(si = 0) {
+    const st = STAGES[si] || STAGES[0];
+    return this.sprite(`bg:${st.id}`, this.W, this.H, (c, w, h) => {
       const s = this.cell;
       for (let y = 0; y < this.rows; y++) {
         for (let x = 0; x < this.cols; x++) {
-          c.fillStyle = (x + y) % 2 ? '#DCEFC6' : '#E6F5D3';
+          c.fillStyle = (x + y) % 2 ? st.b : st.a;
           c.fillRect(x * s, y * s, s, s);
         }
       }
-      let seed = 7;
+      let seed = 7 + si * 131;
       const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      c.strokeStyle = 'rgba(110,165,70,0.28)';
-      c.lineWidth = Math.max(1, s * 0.05);
+      const area = this.cols * this.rows;
       c.lineCap = 'round';
-      for (let i = 0; i < this.cols * this.rows * 0.22; i++) {
-        const gx = r() * w;
-        const gy = r() * h;
-        c.beginPath();
-        c.moveTo(gx, gy);
-        c.lineTo(gx - s * 0.08, gy - s * 0.18);
-        c.moveTo(gx, gy);
-        c.lineTo(gx + s * 0.07, gy - s * 0.2);
-        c.stroke();
+      if (st.deco === 'grass') {
+        c.strokeStyle = st.id === 'sunset' ? 'rgba(205,120,70,0.28)' : 'rgba(110,165,70,0.28)';
+        c.lineWidth = Math.max(1, s * 0.05);
+        for (let i = 0; i < area * 0.22; i++) {
+          const gx = r() * w;
+          const gy = r() * h;
+          c.beginPath();
+          c.moveTo(gx, gy);
+          c.lineTo(gx - s * 0.08, gy - s * 0.18);
+          c.moveTo(gx, gy);
+          c.lineTo(gx + s * 0.07, gy - s * 0.2);
+          c.stroke();
+        }
+        if (st.id === 'sunset') {
+          c.fillStyle = 'rgba(255,170,90,0.35)';
+          for (let i = 0; i < area * 0.03; i++) {
+            c.beginPath();
+            c.arc(r() * w, r() * h, s * 0.09, 0, TAU);
+            c.fill();
+          }
+        }
+      } else if (st.deco === 'shell') {
+        c.fillStyle = 'rgba(190,150,90,0.3)';
+        for (let i = 0; i < area * 0.5; i++) {
+          c.beginPath();
+          c.arc(r() * w, r() * h, s * (0.02 + r() * 0.03), 0, TAU);
+          c.fill();
+        }
+        for (let i = 0; i < area * 0.035; i++) {
+          const x = r() * w;
+          const y = r() * h;
+          const rr = s * (0.12 + r() * 0.06);
+          c.fillStyle = r() < 0.5 ? 'rgba(255,190,170,0.75)' : 'rgba(255,240,225,0.85)';
+          c.beginPath();
+          c.moveTo(x, y);
+          c.arc(x, y, rr, Math.PI * 1.1, Math.PI * 1.9);
+          c.closePath();
+          c.fill();
+          c.strokeStyle = 'rgba(200,130,110,0.5)';
+          c.lineWidth = Math.max(0.8, s * 0.025);
+          for (let k = 0; k < 3; k++) {
+            const a = Math.PI * (1.25 + k * 0.25);
+            c.beginPath();
+            c.moveTo(x, y);
+            c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+            c.stroke();
+          }
+        }
+      } else if (st.deco === 'petal') {
+        for (let i = 0; i < area * 0.14; i++) {
+          const x = r() * w;
+          const y = r() * h;
+          c.save();
+          c.translate(x, y);
+          c.rotate(r() * TAU);
+          c.fillStyle = r() < 0.6 ? 'rgba(255,150,190,0.55)' : 'rgba(255,200,220,0.7)';
+          c.beginPath();
+          c.ellipse(0, 0, s * 0.12, s * 0.07, 0, 0, TAU);
+          c.fill();
+          c.restore();
+        }
+      } else if (st.deco === 'snow') {
+        for (let i = 0; i < area * 0.3; i++) {
+          c.fillStyle = r() < 0.7 ? 'rgba(255,255,255,0.9)' : 'rgba(170,200,235,0.45)';
+          c.beginPath();
+          c.arc(r() * w, r() * h, s * (0.03 + r() * 0.06), 0, TAU);
+          c.fill();
+        }
+      } else if (st.deco === 'star') {
+        for (let i = 0; i < area * 0.12; i++) {
+          c.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.75)' : 'rgba(255,240,170,0.7)';
+          star4(c, r() * w, r() * h, s * (0.06 + r() * 0.08));
+        }
+        if (st.id === 'space') {
+          for (let i = 0; i < 3; i++) {
+            const x = r() * w;
+            const y = r() * h;
+            const rr = s * (0.5 + r() * 0.5);
+            c.fillStyle = ['rgba(255,170,200,0.35)', 'rgba(150,210,255,0.35)', 'rgba(255,220,140,0.35)'][i];
+            c.beginPath();
+            c.arc(x, y, rr, 0, TAU);
+            c.fill();
+            c.strokeStyle = 'rgba(255,255,255,0.35)';
+            c.lineWidth = Math.max(1, s * 0.06);
+            c.beginPath();
+            c.ellipse(x, y, rr * 1.6, rr * 0.4, -0.35, 0, TAU);
+            c.stroke();
+          }
+        }
       }
       c.fillStyle = 'rgba(255,255,255,0.35)';
-      for (let i = 0; i < this.cols * this.rows * 0.05; i++) {
+      for (let i = 0; i < area * 0.05; i++) {
         c.beginPath();
         c.arc(r() * w, r() * h, s * 0.05, 0, TAU);
         c.fill();
@@ -236,9 +369,10 @@ export class Renderer {
     });
   }
 
-  poopSprite(kind) {
+  poopSprite(kind, style = null) {
     const s = this.cell;
-    return this.sprite(`poop:${kind}`, s * 1.2, s * 1.2, (c) => drawPoopShape(c, s, kind));
+    const pal = style && (kind === 'brown' || kind === 'mess') ? style.pal : null;
+    return this.sprite(`poop:${kind}:${pal ? style.id : ''}`, s * 1.2, s * 1.2, (c) => drawPoopShape(c, s, kind, pal));
   }
 
   emojiSprite(e, size) {
@@ -336,6 +470,7 @@ export class Renderer {
       f.y += f.vy * dt;
       f.vy *= 0.94;
     }
+    this.stageFade = Math.max(0, this.stageFade - dt * 0.7);
     this.shakeMag *= Math.pow(0.002, dt);
     if (this.shakeMag < 0.05) this.shakeMag = 0;
     this.flash = Math.max(0, this.flash - dt * 2.5);
@@ -343,8 +478,15 @@ export class Renderer {
 
   // ---- 描画本体 ----
   draw(g, opts = {}) {
-    const { now = performance.now() / 1000, skin, deadT = 0, card = false } = opts;
+    const { now = performance.now() / 1000, skin, deadT = 0, card = false, hat = null } = opts;
     const t = g.state === 'playing' ? g.progress() : 1;
+    const si = g.stage || 0;
+    if (this.curStage == null) this.curStage = si;
+    if (si !== this.curStage) {
+      this.prevStage = this.curStage;
+      this.curStage = si;
+      this.stageFade = 1;
+    }
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.W, this.H);
@@ -354,12 +496,18 @@ export class Renderer {
     const sy = mag ? (Math.random() * 2 - 1) * mag : 0;
     ctx.save();
     ctx.translate(sx, sy);
-    ctx.drawImage(this.bgSprite(), 0, 0, this.W, this.H);
+    ctx.drawImage(this.bgSprite(si), 0, 0, this.W, this.H);
+    if (this.stageFade > 0 && this.prevStage != null && this.prevStage !== si) {
+      ctx.globalAlpha = this.stageFade;
+      ctx.drawImage(this.bgSprite(this.prevStage), 0, 0, this.W, this.H);
+      ctx.globalAlpha = 1;
+    }
     this.drawRocks(ctx, g);
     this.drawToilet(ctx, g, now);
     this.drawPoops(ctx, g, now);
     this.drawItems(ctx, g, now);
-    this.drawSnake(ctx, g, t, now, skin, deadT);
+    this.drawRival(ctx, g, now);
+    this.drawSnake(ctx, g, t, now, skin, deadT, g, { hat, lift: g.airLift ? g.airLift() : 0 });
     this.drawFlies(ctx, g, now);
     this.drawBeetle(ctx, g);
     this.drawParticles(ctx);
@@ -430,8 +578,8 @@ export class Renderer {
     for (const p of g.poops) {
       const age = g.time - p.born;
       const sc = age < 0.35 ? Math.max(0.01, easeOutBack(age / 0.35)) : 1;
-      const kind = p.golden ? 'gold' : p.forced ? 'mess' : 'brown';
-      const sp = this.poopSprite(kind);
+      const kind = p.golden ? 'gold' : p.rival ? 'rival' : p.forced ? 'mess' : 'brown';
+      const sp = this.poopSprite(kind, this.poopStyle);
       const k = p.size * sc;
       const cx = (p.x + 0.5) * c;
       const by = (p.y + 0.97) * c;
@@ -508,31 +656,74 @@ export class Renderer {
     }
   }
 
+  // ---- ライバル ----
+  drawRival(ctx, g, now) {
+    const r = g.rival;
+    if (!r) return;
+    const c = this.cell;
+    if (r.state === 'warn') {
+      const e = r.entry;
+      const cx = (e.x + 0.5) * c;
+      const cy = (e.y + 0.5) * c;
+      const blink = Math.floor(now * 7) % 2 === 0;
+      const gs = c * 2.2 * (1 + 0.15 * Math.sin(now * 12));
+      ctx.globalAlpha = blink ? 0.9 : 0.5;
+      ctx.drawImage(this.glowSprite('#FF3D6E'), cx - gs / 2, cy - gs / 2, gs, gs);
+      ctx.globalAlpha = 1;
+      this.drawEmoji(ctx, '😈', cx, cy, c * (blink ? 0.9 : 0.75));
+      // 進んでくる方向の矢印
+      const d = DIRV[e.dir];
+      ctx.save();
+      ctx.translate(cx + d.x * c, cy + d.y * c);
+      ctx.rotate(DIR_ANG[e.dir]);
+      ctx.fillStyle = `rgba(255,61,110,${blink ? 0.85 : 0.4})`;
+      ctx.beginPath();
+      ctx.moveTo(c * 0.3, 0);
+      ctx.lineTo(-c * 0.18, -c * 0.26);
+      ctx.lineTo(-c * 0.18, c * 0.26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+    if (r.state !== 'alive' || !r.body.length) return;
+    const t = g.state === 'playing' ? r.progress() : 1;
+    let alpha = 1;
+    if (r.left < 3 && Math.floor(now * 8) % 2 === 0) alpha = 0.4;
+    this.drawSnake(ctx, g, t, now, RIVAL_SKIN, 0, r, { rival: true, alpha });
+    if (r.poopNext && r.body.length > 1) {
+      const tl = r.body[r.body.length - 1];
+      const bob = Math.abs(Math.sin(now * 8)) * c * 0.15;
+      this.drawEmoji(ctx, '💩', (tl.x + 0.5) * c, (tl.y - 0.15) * c - bob, c * 0.5, 0.85);
+    }
+  }
+
   // ---- ヘビ ----
-  snakeChain(g, t) {
-    const body = g.body;
-    const prev = g.prevBody;
+  snakeChain(sn, t, cols, rows) {
+    const body = sn.body;
+    const prev = sn.prevBody;
     const n = body.length;
     const norm = (d, size) => (d > 1 ? d - size : d < -1 ? d + size : d);
     const p0 = prev[0] || body[0];
-    const hdx = norm(body[0].x - p0.x, g.cols);
-    const hdy = norm(body[0].y - p0.y, g.rows);
+    const hdx = norm(body[0].x - p0.x, cols);
+    const hdy = norm(body[0].y - p0.y, rows);
     const chain = [{ x: body[0].x - hdx * (1 - t), y: body[0].y - hdy * (1 - t) }];
     const U = [{ x: body[0].x, y: body[0].y }];
     for (let i = 1; i < n; i++) {
-      U.push({ x: U[i - 1].x + norm(body[i].x - body[i - 1].x, g.cols), y: U[i - 1].y + norm(body[i].y - body[i - 1].y, g.rows) });
+      U.push({ x: U[i - 1].x + norm(body[i].x - body[i - 1].x, cols), y: U[i - 1].y + norm(body[i].y - body[i - 1].y, rows) });
       chain.push(U[i]);
     }
     const pt = prev[n - 1] || body[n - 1];
-    const tdx = norm(body[n - 1].x - pt.x, g.cols);
-    const tdy = norm(body[n - 1].y - pt.y, g.rows);
+    const tdx = norm(body[n - 1].x - pt.x, cols);
+    const tdy = norm(body[n - 1].y - pt.y, rows);
     chain.push({ x: U[n - 1].x - tdx * (1 - t), y: U[n - 1].y - tdy * (1 - t) });
     return chain;
   }
 
-  drawSnake(ctx, g, t, now, skin, deadT = 0) {
-    if (!g.body.length || !skin) return;
-    const chain = this.snakeChain(g, t);
+  // sn: 描くヘビ（プレイヤーなら g 自身、ライバルなら g.rival）
+  drawSnake(ctx, g, t, now, skin, deadT = 0, sn = g, opts = {}) {
+    if (!sn.body.length || !skin) return;
+    const chain = this.snakeChain(sn, t, g.cols, g.rows);
     const offsets = [[0, 0]];
     if (g.mode.wrap) {
       let minX = Infinity;
@@ -553,19 +744,34 @@ export class Renderer {
         }
       }
     }
-    const dead = g.state === 'dead';
+    const dead = sn.state === 'dead';
     const blinkOut = dead && deadT < 0.9 && Math.floor(deadT * 10) % 2 === 0;
     ctx.save();
-    if (skin.alpha) ctx.globalAlpha = skin.alpha;
-    if (blinkOut) ctx.globalAlpha = 0.45;
-    for (const [ox, oy] of offsets) this.drawSnakeAt(ctx, g, chain, ox, oy, now, skin);
+    let a = skin.alpha || 1;
+    if (opts.alpha != null) a *= opts.alpha;
+    if (blinkOut) a = 0.45;
+    if (a !== 1) ctx.globalAlpha = a;
+    for (const [ox, oy] of offsets) this.drawSnakeAt(ctx, sn, chain, ox, oy, now, skin, opts);
     ctx.restore();
   }
 
-  drawSnakeAt(ctx, g, chain, ox, oy, now, skin) {
+  drawSnakeAt(ctx, sn, chain, ox, oy, now, skin, opts = {}) {
     const c = this.cell;
-    const P = chain.map((p) => ({ x: (p.x + ox + 0.5) * c, y: (p.y + oy + 0.5) * c }));
-    const star = g.fx.star > 0;
+    const lift = opts.lift || 0;
+    const P = chain.map((p, i) => ({
+      x: (p.x + ox + 0.5) * c,
+      y: (p.y + oy + 0.5) * c - (lift ? lift * c * 0.6 * Math.max(0, 1 - i / 5) : 0),
+    }));
+    if (lift > 0) {
+      // 空中にいる間の影
+      const hx = (chain[0].x + ox + 0.5) * c;
+      const hy = (chain[0].y + oy + 0.85) * c;
+      ctx.fillStyle = `rgba(40,30,20,${0.18 + 0.1 * (1 - lift)})`;
+      ctx.beginPath();
+      ctx.ellipse(hx, hy, c * 0.42 * (1 - lift * 0.35), c * 0.14 * (1 - lift * 0.35), 0, 0, TAU);
+      ctx.fill();
+    }
+    const star = sn.fx.star > 0;
     const colorAt = (i) => (star ? `hsl(${(((i * 30 - now * 400) % 360) + 360) % 360},90%,65%)` : skinColor(skin, i, now));
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -574,14 +780,13 @@ export class Renderer {
       ctx.moveTo(P[0].x, P[0].y);
       for (let i = 1; i < P.length; i++) ctx.lineTo(P[i].x, P[i].y);
     };
-    // しっぽ側を細く見せるため、太さを段階的に
     ctx.strokeStyle = skin.outline;
     ctx.lineWidth = c * 0.84;
     path();
     ctx.stroke();
     const bulgeIdx = [];
-    for (const b of g.bulges) {
-      const i = g.body.findIndex((s, k) => k > 0 && s.x === b.x && s.y === b.y);
+    for (const b of sn.bulges) {
+      const i = sn.body.findIndex((q, k) => k > 0 && q.x === b.x && q.y === b.y);
       if (i > 0 && i < P.length) bulgeIdx.push(i);
     }
     ctx.fillStyle = skin.outline;
@@ -614,16 +819,18 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(tl.x, tl.y, c * 0.2, 0, TAU);
     ctx.fill();
-    if (g.fx.golden) {
+    if (sn.fx.golden) {
       ctx.fillStyle = '#FFF4A0';
       const ph = (now * 3) % 1;
       star4(ctx, tl.x + Math.cos(now * 5) * c * 0.3, tl.y + Math.sin(now * 5) * c * 0.3, c * 0.18 * Math.sin(ph * Math.PI));
     }
-    this.drawHead(ctx, g, P[0].x, P[0].y, now, skin, colorAt(0));
+    this.drawHead(ctx, sn, P[0].x, P[0].y, now, skin, colorAt(0), opts);
   }
 
-  faceState(g, now) {
+  faceState(g, now, opts = {}) {
+    if (opts.rival) return g.poopNext ? 'strain' : now % 2.7 < 0.12 ? 'blink' : 'angry';
     if (g.state === 'dead') return 'dead';
+    if (opts.lift > 0.05) return 'happy';
     if (g.fx.shame > 0) return 'shame';
     if (g.holding) return 'panic';
     if (g.fx.relief > 0) return 'relief';
@@ -634,10 +841,29 @@ export class Renderer {
     return 'normal';
   }
 
-  drawHead(ctx, g, x, y, now, skin, color) {
+  drawHead(ctx, g, x, y, now, skin, color, opts = {}) {
     const c = this.cell;
     const d = DIRV[g.dir];
-    const face = this.faceState(g, now);
+    const face = this.faceState(g, now, opts);
+    if (opts.rival) {
+      // ツノ
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = skin.outline;
+        ctx.beginPath();
+        ctx.moveTo(x + s * c * 0.16, y - c * 0.4);
+        ctx.lineTo(x + s * c * 0.42, y - c * 0.82);
+        ctx.lineTo(x + s * c * 0.44, y - c * 0.28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FF4F7B';
+        ctx.beginPath();
+        ctx.moveTo(x + s * c * 0.21, y - c * 0.4);
+        ctx.lineTo(x + s * c * 0.4, y - c * 0.72);
+        ctx.lineTo(x + s * c * 0.4, y - c * 0.33);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
     // 舌
     if (face === 'normal' && now % 2.6 < 0.22) {
       ctx.save();
@@ -793,6 +1019,29 @@ export class Renderer {
           ctx.stroke();
         }
         break;
+      case 'angry':
+        eyeWhite(c * 0.13);
+        pupils(c * 0.07, d.x * c * 0.04, d.y * c * 0.04 + c * 0.02);
+        ctx.lineWidth = Math.max(1.5, c * 0.075);
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(fx + s * (ex + c * 0.13), eyY - c * 0.19);
+          ctx.lineTo(fx + s * (ex - c * 0.1), eyY - c * 0.08);
+          ctx.stroke();
+        }
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(fx - c * 0.13, fy + c * 0.16);
+        ctx.quadraticCurveTo(fx, fy + c * 0.24, fx + c * 0.13, fy + c * 0.13);
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(fx + c * 0.04, fy + c * 0.19);
+        ctx.lineTo(fx + c * 0.09, fy + c * 0.18);
+        ctx.lineTo(fx + c * 0.07, fy + c * 0.26);
+        ctx.closePath();
+        ctx.fill();
+        break;
       default:
         eyeWhite(c * 0.14);
         pupils(c * 0.078, d.x * c * 0.04, d.y * c * 0.04);
@@ -824,6 +1073,11 @@ export class Renderer {
         const a = now * 4 + (k * TAU) / 3;
         star4(ctx, x + Math.cos(a) * c * 0.45, y - c * 0.55 + Math.sin(a) * c * 0.15, c * 0.12);
       }
+    }
+    // きせかえ
+    if (opts.hat && opts.hat.emoji) {
+      if (opts.hat.eyes) this.drawEmoji(ctx, opts.hat.emoji, fx, eyY + c * 0.02, c * 0.6);
+      else this.drawEmoji(ctx, opts.hat.emoji, x + c * 0.04, y - c * 0.56, c * 0.62);
     }
     if (g.fx.star > 0 && Math.random() < 0.35) {
       this.burst(x / c, y / c, { n: 1, colors: ['#FFF59D', '#FFFFFF', '#FFD1F0'], speed: 1.5, life: 0.5, size: 0.12, gravity: 0, type: 'star' });

@@ -1,9 +1,11 @@
 // ゲームの中身（描画や音とは独立したロジック）
-import { COLS, POOP_MIN, MIN_LEN, MODES, POOP_TIERS, tierFor, ITEM_DEFS } from './data.js';
+import {
+  COLS, POOP_MIN, MIN_LEN, MODES, POOP_TIERS, tierFor, ITEM_DEFS, DIRS, OPP, MAX_FARTS, CLUTCH_WINDOW, stageForLevel,
+} from './data.js';
 import { makeRng } from './rng.js';
+import { Rival, pickRivalEntry } from './rival.js';
 
-export const DIRS = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
-export const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
+export { DIRS, OPP };
 const DIRV = Object.values(DIRS);
 
 let uid = 1;
@@ -92,9 +94,18 @@ export class Game {
     this.deathCause = null;
     this.deathAt = null;
     this.timers = { special: 7, toilet: 15, event: 38 };
+    this.farts = 1;
+    this.air = 0;
+    this.jump = null;
+    this.jumpActive = false;
+    this.jumpDodged = 0;
+    this.rival = null;
+    this.rivalTimer = null;
+    this.stage = 0;
     this.stats = {
       foods: 0, poops: 0, toilets: 0, forced: 0, nearMiss: 0, flies: 0, maxLen: this.body.length,
       maxCombo: 0, golden: 0, coins: 0, crashed: 0, maxHoldPoop: 0, mushrooms: 0,
+      jumps: 0, dodges: 0, rivals: 0, rivalByPoop: 0, rivalByBody: 0, clutch: 0, stage: 0, imo: 0, xl: 0,
     };
     if (this.mode.daily) this.setupDaily();
     this.spawnFood();
@@ -165,6 +176,11 @@ export class Game {
     for (const k of this.rocks.keys()) occ.add(k);
     for (const it of this.items) occ.add(this.idx(it.x, it.y));
     if (this.toilet) occ.add(this.idx(this.toilet.x, this.toilet.y));
+    if (this.rival) {
+      for (const b of this.rival.body) occ.add(this.idx(b.x, b.y));
+      const e = this.rival.entry;
+      occ.add(this.idx(e.x, e.y));
+    }
     // 頭の目の前には出さない（理不尽防止）
     const h = this.body[0];
     const d = DIRS[this.dir];
@@ -221,6 +237,7 @@ export class Game {
       ['paper', np >= 3 ? 16 : 0],
       ['mushroom', L >= 3 ? 9 : 0],
       ['gbanana', L >= 2 && !this.fx.golden ? 6 : 0],
+      ['imo', this.farts < MAX_FARTS ? 12 : 3],
     ], this.rng);
     if (type) this.spawnItem(type);
   }
@@ -280,6 +297,7 @@ export class Game {
       size: meta.size || 0.9,
       golden: !!meta.golden,
       forced: !!meta.forced,
+      rival: !!meta.rival,
       flip: Math.random() < 0.5,
       hasFly: false,
     };
@@ -310,6 +328,7 @@ export class Game {
     const golden = this.fx.golden;
     this.fx.golden = false;
     const holdT = this.holding ? this.holdT : 0;
+    const clutch = !forced && this.holding && holdT >= this.mode.holdTime - CLUTCH_WINDOW;
     const tail = { ...this.body[this.body.length - 1] };
     const tiles = forced ? 4 : tier.tiles;
     const meta = { size: forced ? 1 : tier.size, golden, forced };
@@ -354,13 +373,15 @@ export class Game {
       this.fx.shame = 3;
       this.fx.relief = 0;
     } else {
-      pts = this.addScore(tier.pts + Math.floor(holdT * 40) + (golden ? 200 : 0), tail.x, tail.y);
+      pts = this.addScore((tier.pts + Math.floor(holdT * 40) + (golden ? 200 : 0)) * (clutch ? 2 : 1), tail.x, tail.y, clutch ? 'ギリギリ×2!!' : undefined);
       if (holdT > this.stats.maxHoldPoop) this.stats.maxHoldPoop = holdT;
+      if (clutch) this.stats.clutch++;
+      if (tier.key === 'xl') this.stats.xl++;
       this.fx.relief = 1.4;
     }
     if (golden) this.stats.golden++;
     this.stats.poops++;
-    this.emit('poop', { tier, forced, golden, x: tail.x, y: tail.y, holdT, pts, placed });
+    this.emit('poop', { tier, forced, golden, clutch, x: tail.x, y: tail.y, holdT, pts, placed });
     return true;
   }
 
@@ -372,6 +393,7 @@ export class Game {
     }
     const tier = tierFor(this.gauge);
     const holdT = this.holding ? this.holdT : 0;
+    const clutch = this.holding && holdT >= this.mode.holdTime - CLUTCH_WINDOW;
     const shrink = Math.min(tier.tiles + 1, Math.max(0, this.body.length - MIN_LEN));
     this.body.length -= shrink;
     const golden = this.fx.golden;
@@ -381,11 +403,13 @@ export class Game {
     this.holdT = 0;
     this.stats.toilets++;
     if (holdT > this.stats.maxHoldPoop) this.stats.maxHoldPoop = holdT;
-    const pts = this.addScore((tier.pts + Math.floor(holdT * 40)) * 3 + 50 + (golden ? 300 : 0), t.x, t.y, 'トイレ×3!');
+    if (clutch) this.stats.clutch++;
+    if (tier.key === 'xl') this.stats.xl++;
+    const pts = this.addScore(((tier.pts + Math.floor(holdT * 40)) * 3 + 50 + (golden ? 300 : 0)) * (clutch ? 2 : 1), t.x, t.y, clutch ? 'ギリギリトイレ!!' : 'トイレ×3!');
     this.fx.relief = 1.6;
     this.toilet = null;
     this.timers.toilet = this.rng.range(16, 26);
-    this.emit('toilet', { x: t.x, y: t.y, tier, pts, golden });
+    this.emit('toilet', { x: t.x, y: t.y, tier, pts, golden, clutch });
   }
 
   cleanNearest(n) {
@@ -413,7 +437,7 @@ export class Game {
 
   // ---- 得点・ゲージ ----
   addScore(pts, x, y, label) {
-    const v = Math.round(pts * (this.fx.spicy > 0 ? 2 : 1));
+    const v = Math.round(pts * (this.fx.spicy > 0 ? 2 : 1) * (this.mode.scoreMul || 1));
     this.score += v;
     this.emit('score', { pts: v, x, y, label });
     return v;
@@ -439,6 +463,12 @@ export class Game {
       this.levelFoods = 0;
       this.level++;
       this.emit('levelup', { level: this.level });
+      const st = stageForLevel(this.level);
+      if (st !== this.stage) {
+        this.stage = st;
+        this.stats.stage = Math.max(this.stats.stage, st);
+        this.emit('stage', { stage: st });
+      }
     }
     this.bulges.push({ x, y });
     this.fx.happy = 0.35;
@@ -494,6 +524,21 @@ export class Game {
         this.stats.coins++;
         this.addScore(300, x, y, 'コイン!');
         break;
+      case 'imo':
+        this.stats.imo++;
+        this.addGauge(8);
+        if (this.farts < MAX_FARTS) {
+          this.farts++;
+          this.addScore(20, x, y, 'おなら+1');
+        } else {
+          this.addScore(80, x, y, 'ほくほく');
+        }
+        break;
+      case 'feast':
+        this.grow += 1;
+        this.addGauge(8);
+        this.feed(25, x, y);
+        break;
       default:
         break;
     }
@@ -531,7 +576,7 @@ export class Game {
     }
     if (c > 0) {
       this.stats.nearMiss++;
-      this.score += 2 * c * (this.fx.spicy > 0 ? 2 : 1);
+      this.score += Math.round(2 * c * (this.fx.spicy > 0 ? 2 : 1) * (this.mode.scoreMul || 1));
       this.emit('nearMiss', { x, y, c });
     }
   }
@@ -545,6 +590,113 @@ export class Game {
     this.emit('die', { cause, x, y });
   }
 
+  // ---- おならジャンプ ----
+  fart() {
+    if (this.state !== 'playing') return false;
+    if (this.air > 0 || this.farts <= 0) {
+      this.emit('fartFail', { x: this.body[0].x, y: this.body[0].y });
+      return false;
+    }
+    this.farts--;
+    this.air = 2;
+    this.jumpActive = true;
+    this.jumpDodged = 0;
+    const iv = this.interval();
+    this.jump = { t0: this.time, dur: (Math.max(0, iv - this.tickAcc) + iv * 2) / 1000 };
+    this.stats.jumps++;
+    const tail = this.body[this.body.length - 1];
+    this.emit('jump', { x: tail.x, y: tail.y, hx: this.body[0].x, hy: this.body[0].y });
+    return true;
+  }
+
+  // 空中にいる高さ（0〜1、描画用）
+  airLift() {
+    const j = this.jump;
+    if (!j) return 0;
+    const f = (this.time - j.t0) / j.dur;
+    if (f <= 0 || f >= 1) return 0;
+    return Math.sin(f * Math.PI);
+  }
+
+  rivalAlive() {
+    return this.rival && this.rival.state === 'alive' ? this.rival : null;
+  }
+
+  // ---- ライバル ----
+  startRival() {
+    const e = pickRivalEntry(this);
+    if (!e) {
+      this.rivalTimer = 4;
+      return;
+    }
+    this.rival = new Rival(this, e);
+    this.emit('rivalWarn', e);
+  }
+
+  killRival(cause, x, y) {
+    const r = this.rival;
+    if (!r) return;
+    let pts = 100;
+    let label = '自滅!';
+    let by = 'self';
+    if (cause === 'poop') {
+      pts = 500;
+      label = 'うんこ撃破!!';
+      by = 'poop';
+      this.stats.rivalByPoop++;
+    } else if (cause === 'body') {
+      pts = 300;
+      label = '通せんぼ!';
+      by = 'body';
+      this.stats.rivalByBody++;
+    } else if (cause === 'star') {
+      pts = 200;
+      label = 'スター撃破!';
+      by = 'star';
+    }
+    this.stats.rivals++;
+    const cells = r.body.map((b) => ({ x: b.x, y: b.y }));
+    this.rival = null;
+    this.rivalTimer = this.rng.range(20, 32);
+    // 体がごちそうに変わる
+    const def = ITEM_DEFS.feast;
+    let feasts = 0;
+    for (const c of cells) {
+      if (feasts >= 6) break;
+      const k = this.idx(c.x, c.y);
+      if (this.poopMap.has(k) || this.rocks.has(k)) continue;
+      if (this.body.some((b) => b.x === c.x && b.y === c.y)) continue;
+      if (this.items.some((it) => it.x === c.x && it.y === c.y)) continue;
+      if (this.toilet && this.toilet.x === c.x && this.toilet.y === c.y) continue;
+      this.items.push({ id: uid++, type: 'feast', x: c.x, y: c.y, emoji: this.rng.pick(def.emoji), born: this.time, life: def.life });
+      feasts++;
+    }
+    const at = cells[0] || { x, y };
+    const v = this.addScore(pts, at.x, at.y, label);
+    this.emit('rivalDie', { by, x: at.x, y: at.y, hitX: x, hitY: y, pts: v, cells, label });
+  }
+
+  updateRival(dt) {
+    if (this.rival) {
+      const res = this.rival.update(dt);
+      if (res === 'cancel') {
+        this.rival = null;
+        this.rivalTimer = 5;
+      } else if (res === 'leave') {
+        const cells = this.rival.body.map((b) => ({ x: b.x, y: b.y }));
+        this.rival = null;
+        this.rivalTimer = this.rng.range(18, 30);
+        this.emit('rivalLeave', { cells });
+      } else if (res && res.die) {
+        this.killRival(res.die.cause, res.die.x, res.die.y);
+      }
+    } else if (this.level >= this.mode.rivalLevel) {
+      if (this.rivalTimer == null) this.rivalTimer = 2.5;
+      this.rivalTimer -= dt;
+      if (this.rivalTimer <= 0) this.startRival();
+    }
+  }
+
   // ---- 1マス進む ----
   step() {
     if (this.beforeStep) this.beforeStep(this);
@@ -556,26 +708,40 @@ export class Game {
     const { x: nx, y: ny } = n;
     const k = this.idx(nx, ny);
     const star = this.fx.star > 0;
-    const p = this.poopMap.get(k);
-    if (p) {
-      if (!star) return this.die('poop', nx, ny);
-      this.removePoop(p);
-      this.stats.crashed++;
-      this.addScore(50, nx, ny, 'クラッシュ!');
-      this.emit('crash', { x: nx, y: ny, golden: p.golden });
-    }
-    if (this.rocks.has(k)) {
-      if (!star) return this.die('rock', nx, ny);
-      this.rocks.delete(k);
-      this.addScore(80, nx, ny, 'ゴツン!');
-      this.emit('crash', { x: nx, y: ny, rock: true });
-    }
-    if (!star) {
-      const len = this.grow > 0 ? this.body.length : this.body.length - 1;
-      for (let i = 0; i < len; i++) {
+    const rival = this.rivalAlive();
+    const airborne = this.air > 0;
+    const selfLen = this.grow > 0 ? this.body.length : this.body.length - 1;
+    const hitsSelf = () => {
+      for (let i = 0; i < selfLen; i++) {
         const b = this.body[i];
-        if (b.x === nx && b.y === ny) return this.die('self', nx, ny);
+        if (b.x === nx && b.y === ny) return true;
       }
+      return false;
+    };
+    if (airborne) {
+      // 空中：ぶつからずに飛びこえる
+      this.air--;
+      if (this.poopMap.has(k) || this.rocks.has(k) || hitsSelf() || (rival && rival.has(nx, ny))) this.jumpDodged++;
+    } else {
+      const p = this.poopMap.get(k);
+      if (p) {
+        if (!star) return this.die(p.rival ? 'rpoop' : 'poop', nx, ny);
+        this.removePoop(p);
+        this.stats.crashed++;
+        this.addScore(50, nx, ny, 'クラッシュ!');
+        this.emit('crash', { x: nx, y: ny, golden: p.golden });
+      }
+      if (this.rocks.has(k)) {
+        if (!star) return this.die('rock', nx, ny);
+        this.rocks.delete(k);
+        this.addScore(80, nx, ny, 'ゴツン!');
+        this.emit('crash', { x: nx, y: ny, rock: true });
+      }
+      if (rival && rival.has(nx, ny)) {
+        if (!star) return this.die('rival', nx, ny);
+        this.killRival('star', nx, ny);
+      }
+      if (!star && hitsSelf()) return this.die('self', nx, ny);
     }
 
     this.prevBody = this.body.map((b) => ({ x: b.x, y: b.y }));
@@ -592,6 +758,19 @@ export class Game {
     this.ticks++;
     if (this.bulges.length) {
       this.bulges = this.bulges.filter((bg) => this.body.some((b, i) => i > 0 && b.x === bg.x && b.y === bg.y));
+    }
+    if (airborne) return undefined;
+    if (this.jumpActive) {
+      // 着地成功
+      this.jumpActive = false;
+      if (this.jumpDodged > 0) {
+        this.stats.dodges++;
+        this.addScore(80 * this.jumpDodged, nx, ny, 'かわした!');
+        this.emit('dodge', { x: nx, y: ny, n: this.jumpDodged });
+      } else {
+        this.emit('land', { x: nx, y: ny });
+      }
+      this.jumpDodged = 0;
     }
     this.collect(nx, ny);
     if (this.state !== 'playing') return undefined;
@@ -753,6 +932,14 @@ export class Game {
     }
     if (!this.items.some((i) => i.type === 'food')) this.spawnFood();
 
+    // ライバルのうんこは時間がたつと乾いて消える
+    for (const p of this.poops.slice()) {
+      if (p.rival && this.time - p.born > 35) {
+        this.removePoop(p);
+        this.emit('clean', p);
+      }
+    }
+
     // 金のうんこ → コイン
     for (const p of this.poops.slice()) {
       if (p.golden && this.time - p.born > 8) {
@@ -780,5 +967,6 @@ export class Game {
       this.step();
       iv = this.interval();
     }
+    if (this.state === 'playing') this.updateRival(dt);
   }
 }

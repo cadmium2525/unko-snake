@@ -22,6 +22,8 @@ export class Sound {
     this.sfxOn = true;
     this.bgmOn = true;
     this.tempo = 1;
+    this.key = 0;
+    this.tension = false;
     this.bgmPlaying = false;
     this.step = 0;
     this.nextTime = 0;
@@ -279,6 +281,60 @@ export class Sound {
       case 'unlock':
         [784, 988, 1175, 1568].forEach((f, i) => this.osc({ type: 'triangle', f, dur: 0.18, vol: 0.12, at: i * 0.08 }));
         break;
+      case 'jump':
+        this.fart(0.32, 1.35, 0.26);
+        this.osc({ type: 'sine', f: 300, f2: 1100, dur: 0.22, vol: 0.12, at: 0.04 });
+        break;
+      case 'fartFail':
+        this.noise({ dur: 0.08, vol: 0.08, type: 'bandpass', f: 500, q: 3 });
+        break;
+      case 'land':
+        this.osc({ type: 'sine', f: 180, f2: 70, dur: 0.1, vol: 0.18 });
+        break;
+      case 'dodge':
+        this.osc({ type: 'sine', f: 180, f2: 70, dur: 0.1, vol: 0.18 });
+        [1319, 1760, 2349].forEach((f, i) => this.osc({ type: 'square', f, dur: 0.07, vol: 0.07, at: 0.05 + i * 0.05 }));
+        break;
+      case 'rivalWarn':
+        [0, 0.28].forEach((at) => this.osc({ type: 'sawtooth', f: 233, f2: 207, dur: 0.22, vol: 0.1, at }));
+        break;
+      case 'rivalSpawn':
+        [392, 370, 311].forEach((f, i) => this.osc({ type: 'square', f, dur: i === 2 ? 0.45 : 0.14, vol: 0.09, at: i * 0.15, vib: i === 2 ? 12 : 0, vibF: 7 }));
+        this.osc({ type: 'triangle', f: 98, dur: 0.6, vol: 0.2, at: 0.3 });
+        break;
+      case 'rivalEat':
+        this.osc({ type: 'square', f: 300, f2: 180, dur: 0.08, vol: 0.08 });
+        this.osc({ type: 'square', f: 240, f2: 140, dur: 0.08, vol: 0.06, at: 0.07 });
+        break;
+      case 'rivalPoop':
+        this.osc({ type: 'sawtooth', f: 120, f2: 50, dur: 0.16, vol: 0.14 });
+        this.noise({ dur: 0.1, vol: 0.14, f: 700, f2: 150 });
+        this.osc({ type: 'square', f: 330, f2: 290, dur: 0.18, vol: 0.05, at: 0.12 });
+        break;
+      case 'rivalKill':
+        this.noise({ dur: 0.4, vol: 0.28, f: 3000, f2: 120 });
+        this.osc({ type: 'square', f: 200, f2: 50, dur: 0.3, vol: 0.12 });
+        [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => this.osc({ type: 'square', f, dur: 0.12, vol: 0.08, at: 0.2 + i * 0.06 }));
+        this.osc({ type: 'triangle', f: 2093, dur: 0.4, vol: 0.1, at: 0.56 });
+        break;
+      case 'rivalLeave':
+        [392, 330, 262].forEach((f, i) => this.osc({ type: 'triangle', f, dur: 0.12, vol: 0.08, at: i * 0.1 }));
+        break;
+      case 'stage':
+        this.noise({ dur: 0.6, vol: 0.1, type: 'bandpass', f: 600, f2: 4000, q: 1, attack: 0.1 });
+        [[523, 659, 784], [587, 740, 880], [659, 831, 988]].forEach((ch, i) => ch.forEach((f) => this.osc({ type: 'triangle', f, dur: 0.3, vol: 0.06, at: 0.15 + i * 0.16 })));
+        break;
+      case 'clutch':
+        [1568, 2093, 2637, 3136].forEach((f, i) => this.osc({ type: 'square', f, dur: 0.1, vol: 0.07, at: 0.18 + i * 0.05 }));
+        this.osc({ type: 'sine', f: 1200, f2: 300, dur: 0.25, vol: 0.12 });
+        break;
+      case 'buy':
+        [988, 1319, 1568, 1976].forEach((f, i) => this.osc({ type: 'square', f, dur: 0.1, vol: 0.08, at: i * 0.06 }));
+        break;
+      case 'mission':
+        [784, 1047, 1319].forEach((f, i) => this.osc({ type: 'triangle', f, dur: 0.12, vol: 0.12, at: i * 0.08 }));
+        this.osc({ type: 'triangle', f: 1568, dur: 0.35, vol: 0.12, at: 0.26 });
+        break;
       default:
         break;
     }
@@ -315,11 +371,17 @@ export class Sound {
       const at = this.nextTime - ctx.currentTime;
       const m = MEL[s];
       const b = BAS[s];
-      if (m) this.osc({ type: 'square', f: mtof(m), dur: spb * 0.9, vol: 0.05, at: Math.max(0, at), dest: this.music });
-      if (b) this.osc({ type: 'triangle', f: mtof(b), dur: spb * 1.7, vol: 0.2, at: Math.max(0, at), dest: this.music });
-      if (s % 4 === 0) this.osc({ type: 'sine', f: 150, f2: 45, dur: 0.12, vol: 0.28, at: Math.max(0, at), dest: this.music });
-      if (s % 8 === 4) this.noise({ dur: 0.09, vol: 0.09, type: 'bandpass', f: 1800, q: 0.8, at: Math.max(0, at), dest: this.music });
-      if (s % 2 === 1) this.noise({ dur: 0.03, vol: 0.035, type: 'highpass', f: 7000, at: Math.max(0, at), dest: this.music });
+      const k = this.key;
+      const t = Math.max(0, at);
+      if (m) this.osc({ type: 'square', f: mtof(m + k), dur: spb * 0.9, vol: 0.05, at: t, dest: this.music });
+      if (b) this.osc({ type: 'triangle', f: mtof(b + k), dur: spb * 1.7, vol: 0.2, at: t, dest: this.music });
+      if (s % 4 === 0) this.osc({ type: 'sine', f: 150, f2: 45, dur: 0.12, vol: 0.28, at: t, dest: this.music });
+      if (s % 8 === 4) this.noise({ dur: 0.09, vol: 0.09, type: 'bandpass', f: 1800, q: 0.8, at: t, dest: this.music });
+      if (s % 2 === 1 || this.tension) this.noise({ dur: 0.03, vol: 0.035, type: 'highpass', f: 7000, at: t, dest: this.music });
+      if (this.tension && s % 2 === 0) {
+        // ライバルがいる間はベースが刻んで緊張感アップ
+        this.osc({ type: 'sawtooth', f: mtof((BAS[s - (s % 8)] || 48) + k - 12), dur: spb * 0.5, vol: 0.06, at: t, dest: this.music });
+      }
       this.nextTime += spb;
       this.step++;
     }
