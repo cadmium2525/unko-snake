@@ -145,6 +145,9 @@ button {
 }
 
 #gaugeRow.hold #gaugeLabel { color: #E0243A; animation: shakeX .1s infinite; }
+#gaugeRow.clutch #gaugeFill { animation: none; background: linear-gradient(90deg, #FFC400, #FF8A00); box-shadow: 0 0 10px #FFC400; }
+#gaugeRow.clutch #gaugeLabel { color: #E08A00; font-weight: 900; animation: clutchPulse .22s ease-in-out infinite alternate; }
+@keyframes clutchPulse { from { transform: scale(1); } to { transform: scale(1.18); } }
 
 /* ---------- STAGE ---------- */
 #stage {
@@ -173,7 +176,9 @@ button {
   flex-wrap: wrap;
   pointer-events: none;
   z-index: 3;
+  transition: opacity .2s;
 }
+#chips.faded { opacity: .2; }
 
 .chip {
   background: rgba(255, 255, 255, .9);
@@ -189,7 +194,7 @@ button {
   position: absolute;
   left: 0;
   right: 0;
-  top: 38%;
+  top: 22%;
   text-align: center;
   pointer-events: none;
   z-index: 5;
@@ -203,7 +208,7 @@ button {
   padding: 0 12px;
 }
 
-#banner.show { animation: bannerIn 1.6s ease-out forwards; }
+#banner.show { animation: bannerIn 1.25s ease-out forwards; }
 #banner.big { font-size: 64px; }
 #banner.warn { color: #FFE14D; }
 #banner.good { color: #8CF0FF; }
@@ -220,7 +225,7 @@ button {
 
 #toast {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + 84px);
+  top: calc(env(safe-area-inset-top) + 8px);
   left: 50%;
   transform: translate(-50%, -140%);
   background: var(--ink);
@@ -262,6 +267,7 @@ button {
 }
 
 #caster.show { animation: casterIn 2.8s ease-out forwards; }
+#caster.faded { filter: opacity(.2); }
 @keyframes casterIn {
   0% { opacity: 0; transform: translate(-50%, 10px); }
   8% { opacity: 1; transform: translate(-50%, 0); }
@@ -284,6 +290,7 @@ button {
   gap: 14px;
   padding: 6px 16px 8px;
 }
+#controls button { touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 
 .ctl-side {
   flex: 1;
@@ -406,6 +413,8 @@ button {
 #btnPoop.hold .inner { background: #FFE3E3; }
 #btnPoop:active, #btnPoop.press { transform: scale(.92); }
 #btnPoop.nope { animation: nope .35s; }
+#btnPoop.clutch { animation: shake .07s linear infinite; }
+#btnPoop.clutch .inner { background: #FFE27A; box-shadow: 0 0 0 4px #FFC400, 0 0 22px #FFC400; }
 
 @keyframes wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-6deg) scale(1.03); } 75% { transform: rotate(6deg) scale(1.03); } }
 @keyframes shake { 0% { transform: translate(-2px, 1px) rotate(-3deg); } 50% { transform: translate(2px, -1px) rotate(3deg); } 100% { transform: translate(-2px, 1px) rotate(-3deg); } }
@@ -722,4 +731,24 @@ button {
 
 @media (prefers-reduced-motion: reduce) {
   .logo-poop, #btnPoop.ready, .result .record, #btnFart.air, .challenge .ch-icon { animation: none; }
+}
+
+/* 横向きスマホ：たて向きにしてね */
+#rotateHint {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(255, 248, 236, .97);
+  color: var(--ink);
+  font-weight: 900;
+  font-size: 20px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+#rotateHint span { display: block; font-family: var(--emoji); font-size: 54px; margin-bottom: 8px; animation: rotateMe 1.6s ease-in-out infinite; }
+@keyframes rotateMe { 0%, 30% { transform: rotate(90deg); } 60%, 100% { transform: rotate(0); } }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  #rotateHint { display: flex; }
 }

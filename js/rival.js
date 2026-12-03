@@ -6,6 +6,7 @@ const DIR_NAMES = Object.keys(DIRS);
 const WARN_TIME = 1.6;
 const LIFE = 26;
 const MAX_LEN = 11;
+const PLAN = 2; // 何手先まで決めておくか（矢印で見える）
 const EATS = new Set(['food', 'feast', 'curry', 'imo', 'spicy', 'gbanana']);
 
 export class Rival {
@@ -17,7 +18,7 @@ export class Rival {
     this.body = [];
     this.prevBody = [];
     this.dir = entry.dir;
-    this.nextDir = entry.dir;
+    this.plan = [entry.dir]; // これから進む予定の向き
     this.grow = 2;
     this.gauge = 20;
     this.poopNext = false;
@@ -31,7 +32,25 @@ export class Rival {
   interval() {
     const m = this.g.mode;
     const base = Math.max(m.minInterval, m.baseInterval - (this.g.level - 1) * m.levelStep);
-    return base * 1.12;
+    return base * 1.2;
+  }
+
+  get nextDir() {
+    return this.plan[0] || this.dir;
+  }
+
+  // 予定しているマス（描画とデモAI用）
+  planCells() {
+    const out = [];
+    let c = this.body[0];
+    if (!c) return out;
+    for (const d of this.plan) {
+      const n = this.g.neighbor(c.x, c.y, DIRS[d]);
+      if (!n) break;
+      out.push({ x: n.x, y: n.y, dir: d });
+      c = n;
+    }
+    return out;
   }
 
   progress() {
@@ -42,42 +61,84 @@ export class Rival {
     return this.body.some((b) => b.x === x && b.y === y);
   }
 
-  // ライバルにとっての障害物
-  blockedMask() {
+  // ライバルにとっての障害物（steps 手先の自分を想定）
+  blockedMask(steps = 0) {
     const g = this.g;
     const m = new Uint8Array(g.cols * g.rows);
     for (const k of g.poopMap.keys()) m[k] = 1;
     for (const k of g.rocks.keys()) m[k] = 1;
     // プレイヤーのしっぽ側2マスは「すぐどく」と思いこんでいる（ここにうんこを置くと撃破できる）
     for (let i = 0; i < g.body.length - 2; i++) m[g.idx(g.body[i].x, g.body[i].y)] = 1;
-    // プレイヤーの頭の目の前は一応さける（正面衝突でズルく見えないように）
+    // プレイヤーの頭のまわりと目の前には割りこまない（理不尽な正面衝突を防ぐ）
     const h = g.body[0];
-    const pn = g.neighbor(h.x, h.y, DIRS[g.dir]);
-    if (pn) m[g.idx(pn.x, pn.y)] = 1;
-    const n = this.grow > 0 ? this.body.length : this.body.length - 1;
+    for (const dn of DIR_NAMES) {
+      const n = g.neighbor(h.x, h.y, DIRS[dn]);
+      if (n) m[g.idx(n.x, n.y)] = 1;
+    }
+    let c = h;
+    for (let i = 0; i < 3; i++) {
+      c = g.neighbor(c.x, c.y, DIRS[g.dir]);
+      if (!c) break;
+      m[g.idx(c.x, c.y)] = 1;
+    }
+    const free = Math.max(0, steps + 1 - this.grow);
+    const n = Math.max(0, this.body.length - free);
     for (let i = 0; i < n; i++) m[g.idx(this.body[i].x, this.body[i].y)] = 1;
     if (g.toilet) m[g.idx(g.toilet.x, g.toilet.y)] = 1;
     return m;
   }
 
+  // 予定が PLAN 手になるまで先の手を決める
   think() {
     const g = this.g;
-    const h = this.body[0];
-    const blocked = this.blockedMask();
-    blocked[g.idx(h.x, h.y)] = 1;
     const targets = new Set();
     for (const it of g.items) if (EATS.has(it.type)) targets.add(g.idx(it.x, it.y));
-    const { best, candidates } = chooseDir(g, h, this.dir, blocked, targets, this.body.length, g.rng);
-    if (!best) {
-      // どこも行き止まり：とりあえず空いていそうな方へ
-      const open = DIR_NAMES.filter((dn) => dn !== OPP[this.dir] && g.neighbor(h.x, h.y, DIRS[dn]));
-      this.nextDir = open.length ? g.rng.pick(open) : this.dir;
-      return;
+    let guard = 0;
+    while (this.plan.length < PLAN && guard++ < 4) {
+      let vh = this.body[0];
+      let vdir = this.dir;
+      const path = [];
+      let ok = true;
+      for (const d of this.plan) {
+        const n = g.neighbor(vh.x, vh.y, DIRS[d]);
+        if (!n) {
+          ok = false;
+          break;
+        }
+        path.push(n);
+        vh = n;
+        vdir = d;
+      }
+      if (!ok) {
+        this.plan = [];
+        continue;
+      }
+      const blocked = this.blockedMask(path.length);
+      blocked[g.idx(this.body[0].x, this.body[0].y)] = 1;
+      for (const c of path) blocked[g.idx(c.x, c.y)] = 1;
+      const { best, candidates } = chooseDir(g, vh, vdir, blocked, targets, this.body.length, g.rng);
+      let d;
+      if (!best) {
+        // どこも行き止まり：とりあえず空いていそうな方へ
+        const open = DIR_NAMES.filter((dn) => dn !== OPP[vdir] && g.neighbor(vh.x, vh.y, DIRS[dn]));
+        d = open.length ? g.rng.pick(open) : vdir;
+      } else {
+        // ときどき気まぐれに曲がる
+        const safe = candidates.filter((c) => c.space >= this.body.length + 2);
+        d = safe.length > 1 && g.rng() < 0.1 ? g.rng.pick(safe).dn : best;
+      }
+      this.plan.push(d);
     }
-    // ときどき気まぐれに曲がる（読めない動き）
-    const safe = candidates.filter((c) => c.space >= this.body.length + 2);
-    if (safe.length > 1 && g.rng() < 0.1) this.nextDir = g.rng.pick(safe).dn;
-    else this.nextDir = best;
+  }
+
+  // 自分のせいで進めないマスか（自滅はしないで考え直す）
+  selfBlocked(n) {
+    const g = this.g;
+    const p = g.poopMap.get(g.idx(n.x, n.y));
+    if (p && p.rival) return true;
+    const len = this.grow > 0 ? this.body.length : this.body.length - 1;
+    for (let i = 0; i < len; i++) if (this.body[i].x === n.x && this.body[i].y === n.y) return true;
+    return false;
   }
 
   spawn() {
@@ -99,9 +160,17 @@ export class Rival {
   // 1マス進む。死んだら原因を返す
   step() {
     const g = this.g;
-    this.dir = this.nextDir;
+    if (!this.plan.length) this.think();
     const h = this.body[0];
-    const n = g.neighbor(h.x, h.y, DIRS[this.dir]);
+    let dir = this.plan.shift() || this.dir;
+    let n = g.neighbor(h.x, h.y, DIRS[dir]);
+    if (!n || this.selfBlocked(n)) {
+      this.plan = [];
+      this.think();
+      dir = this.plan.shift() || dir;
+      n = g.neighbor(h.x, h.y, DIRS[dir]);
+    }
+    this.dir = dir;
     if (!n) return { cause: 'wall', x: h.x + DIRS[this.dir].x, y: h.y + DIRS[this.dir].y };
     const k = g.idx(n.x, n.y);
     const p = g.poopMap.get(k);
@@ -189,7 +258,13 @@ export function pickRivalEntry(g) {
     const a = { x: x + d.x, y: y + d.y };
     const b = { x: x + d.x * 2, y: y + d.y * 2 };
     if (!g.inBounds(b.x, b.y) || occ(a.x, a.y) || occ(b.x, b.y)) return;
-    const dist = Math.abs(x - h.x) + Math.abs(y - h.y);
+    let dx = Math.abs(x - h.x);
+    let dy = Math.abs(y - h.y);
+    if (g.mode.wrap) {
+      dx = Math.min(dx, g.cols - dx);
+      dy = Math.min(dy, g.rows - dy);
+    }
+    const dist = dx + dy;
     if (dist < 8) return;
     list.push({ x, y, dir, dist });
   };

@@ -1,6 +1,6 @@
 // 画面・入力・演出をつなぐメイン
 import {
-  COLS, DAILY_ROWS, MODES, POOP_MIN, POOP_TIERS, tierFor, ITEM_DEFS, EXTRA_HELP,
+  COLS, DAILY_ROWS, MODES, POOP_MIN, POOP_TIERS, tierFor, ITEM_DEFS, EXTRA_HELP, CLUTCH_WINDOW,
   ACHIEVEMENTS, SKINS, HATS, POOP_STYLES, STAGES, CASTER, rankFor, playTitle, DEATH_MSG,
 } from './data.js';
 import { Game } from './game.js';
@@ -8,7 +8,7 @@ import { Renderer, FONT, drawPoopShape } from './render.js';
 import { Sound } from './audio.js';
 import { aiThink } from './ai.js';
 import { loadStore, saveStore, resetStore } from './storage.js';
-import { todayKey, todayLabel, todaySeed } from './rng.js';
+import { todayKey, todayLabel, todaySeed, seedLabel, isDateSeed } from './rng.js';
 import { dailyMissions, missionText, missionProgress, missionDef, ALL_CLEAR_BONUS } from './missions.js';
 
 const $ = (s) => document.querySelector(s);
@@ -61,10 +61,13 @@ let cardBlob = null;
 let backTo = 'title';
 let challenge = null; // 挑戦状 { mode, seed, score, rows, won }
 let casterT = 0;
+let needDraw = true; // メニュー表示中でも1回だけ描き直す
 let bestAnnounced = false;
 let missionAnnounced = new Set();
 let rivalWarnedOnce = false;
 let shopTab = 'snake';
+let resultAt = 0;
+let cardToken = 0;
 
 const currentSkin = () => SKINS.find((s) => s.id === store.skin && isSkinUnlocked(s)) || SKINS[0];
 const isSkinUnlocked = (s) => !s.unlock || !!store.achievements[s.unlock];
@@ -105,6 +108,7 @@ function layout() {
   renderer.setGrid(g.cols, g.rows);
   const { w, h } = availSize();
   renderer.fit(w, h);
+  needDraw = true;
 }
 
 window.addEventListener('resize', () => requestAnimationFrame(layout));
@@ -141,7 +145,14 @@ function go(name) {
 $$('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
 
 // ---------- バナー・トースト ----------
-function banner(html, cls = '') {
+// prio: 3=カウントダウン/大事件 2=ふつうの知らせ 1=おまけ（他の表示中は出さない）
+let bannerUntil = 0;
+let bannerPrio = 0;
+function banner(html, cls = '', prio = 2) {
+  const now = performance.now();
+  if (now < bannerUntil && (prio < bannerPrio || prio <= 1)) return;
+  bannerUntil = now + 1050;
+  bannerPrio = prio;
   const b = el.banner;
   b.className = '';
   b.innerHTML = html;
@@ -152,7 +163,9 @@ function banner(html, cls = '') {
 const toastQueue = [];
 let toastBusy = false;
 function toast(text) {
+  if (toastQueue.includes(text) || (toastBusy && el.toast.textContent === text)) return;
   toastQueue.push(text);
+  while (toastQueue.length > 2) toastQueue.shift(); // 古いのは捨てる
   if (!toastBusy) nextToast();
 }
 function nextToast() {
@@ -166,17 +179,18 @@ function nextToast() {
   el.toast.classList.add('show');
   setTimeout(() => {
     el.toast.classList.remove('show');
-    setTimeout(nextToast, 380);
-  }, 2000);
+    setTimeout(nextToast, 320);
+  }, 1600);
 }
 
 // ---------- 実況 ----------
 function cast(key, force = false) {
   if (!store.settings.caster || !game || screen === 'result') return;
   if (!force && casterT > 0) return;
+  if (force && casterT > 4.6) return; // 大事な実況でも連発はしない
   const lines = CASTER[key];
   if (!lines) return;
-  casterT = 2.6;
+  casterT = 6;
   const c = el.caster;
   c.classList.remove('show');
   c.textContent = `🎙️ ${pick(lines)}`;
@@ -247,13 +261,17 @@ function parseChallenge() {
   } catch (e) {
     return null;
   }
-  if (!q) return null;
+  if (!q || !/^[nehd](\.[0-9a-z]{1,7}){3}$/.test(q)) return null;
   const [m, s36, p36, r36] = q.split('.');
   const mode = CODE_MODE[m];
   const seed = parseInt(s36, 36);
   const score = parseInt(p36, 36);
-  const rows = parseInt(r36, 36);
-  if (!mode || !Number.isFinite(seed) || seed < 0 || !Number.isFinite(score) || score < 1 || score > 1e7) return null;
+  let rows = parseInt(r36, 36);
+  if (!mode || !(seed >= 0 && seed < 2 ** 31) || !(score >= 1 && score <= 1e7)) return null;
+  if (mode === 'daily') {
+    if (!isDateSeed(seed)) return null;
+    rows = DAILY_ROWS;
+  }
   if (!(rows >= 17 && rows <= 25)) return null;
   return { mode, seed, score, rows };
 }
@@ -267,7 +285,7 @@ function showChallenge(c) {
   $('#challengePanel').innerHTML = `
     <div class="ch-icon">⚔️</div>
     <h2>挑戦状がとどいた！</h2>
-    <div class="ch-mode">${def.icon} ${esc(def.name)}モード${c.mode === 'daily' ? '（同じステージ）' : '（同じスタート）'}</div>
+    <div class="ch-mode">${def.icon} ${esc(def.name)}モード${c.mode === 'daily' ? `（${seedLabel(c.seed)}のステージ）` : '（同じスタート）'}</div>
     <div class="ch-score">${c.score}<small>点</small></div>
     <p class="ch-msg">この点数をこえられるか！？</p>
     <button class="btn big primary" id="btnChAccept">受けて立つ！</button>
@@ -297,6 +315,7 @@ function startGame(m, opts = {}) {
   demo = null;
   runNewAch = [];
   cardBlob = null;
+  cardToken++;
   bestAnnounced = false;
   missionAnnounced = new Set();
   rivalWarnedOnce = false;
@@ -325,9 +344,9 @@ function beginCountdown(sec) {
   screen = 'countdown';
   cdT = sec;
   if (game.state === 'ready' && game.mode.daily && sec >= 3) {
-    banner(`📅 ${todayLabel()}のステージ<small>${Math.ceil(cdT)}</small>`, 'big');
+    banner(`☀️ ${seedLabel(game.seed)}のステージ<small>${Math.ceil(cdT)}</small>`, 'big', 3);
   } else {
-    banner(String(Math.ceil(cdT)), 'big');
+    banner(String(Math.ceil(cdT)), 'big', 3);
   }
   sound.play('count', 0);
 }
@@ -422,7 +441,7 @@ function onEvent(g, type, d) {
           break;
         case 'spicy':
           sound.play('spicy');
-          banner('🌶️ 辛ッ!!<small>8秒間スコア2倍 / おなかピーピー</small>', 'warn');
+          banner('🌶️ 辛ッ!!<small>8秒間スコア2倍</small>', 'warn', 1);
           R.burst(p.x, p.y, { n: 18, colors: ['#FF5A1F', '#FFB020', '#FF2D2D'], speed: 5, life: 0.6, size: 0.12, gravity: -3 });
           vibe(30);
           break;
@@ -432,19 +451,19 @@ function onEvent(g, type, d) {
           break;
         case 'star':
           sound.play('star');
-          banner('⭐ むてき!<small>うんこも岩もこわせる！</small>', 'gold');
+          banner('⭐ むてき!<small>うんこも岩もこわせる</small>', 'gold');
           break;
         case 'paper':
           sound.play('clean');
           break;
         case 'mushroom':
           sound.play('mushroom');
-          banner('🍄 あべこべ!!<small>操作が逆になった</small>', 'warn');
+          banner('🍄 あべこべ!!<small>操作が逆に</small>', 'warn');
           vibe(30);
           break;
         case 'gbanana':
           sound.play('coin');
-          banner('🍌 金のバナナ!<small>次のうんこが金色に</small>', 'gold');
+          R.floater(p.x, p.y - 1.6, '次のうんこが金色に!', { color: '#FFD84A', size: 0.44, life: 1.4 });
           break;
         case 'coin':
           sound.play('coin');
@@ -469,12 +488,12 @@ function onEvent(g, type, d) {
       R.floater(d.x + 0.5, d.y - 1.6, `${d.n}コンボ!`, { color: '#FF6FA5', size: 0.48 + Math.min(d.n, 8) * 0.03 });
       if (live) {
         sound.play('combo', d.n);
-        if (d.n >= 5) cast('combo');
+        if (d.n === 5 || d.n === 10) cast('combo');
       }
       break;
     case 'levelup':
       if (live) {
-        banner(`Lv.${d.level}<small>スピードアップ！</small>`, 'good');
+        R.floater(hx, hy - 1.6, `Lv.${d.level} スピードアップ!`, { color: '#8CF0FF', stroke: '#2B6A8A', size: 0.5, life: 1.3 });
         sound.play('levelup');
         if (Math.random() < 0.4) cast('levelup');
       }
@@ -483,7 +502,7 @@ function onEvent(g, type, d) {
       const st = STAGES[d.stage];
       setStageLook(d.stage);
       if (live) {
-        banner(`${st.emoji} ステージ${d.stage + 1}<small>「${st.name}」に到着！</small>`, 'good');
+        banner(`${st.emoji} ステージ${d.stage + 1}<small>「${st.name}」</small>`, 'good');
         sound.play('stage');
         sound.key = STAGE_KEYS[d.stage] || 0;
         cast('stage', true);
@@ -524,7 +543,7 @@ function onEvent(g, type, d) {
       break;
     case 'rivalWarn':
       if (live) {
-        if (!rivalWarnedOnce) banner('😈 ライバル接近!!<small>エサを横取り＆うんこをまき散らすぞ</small>', 'warn');
+        if (!rivalWarnedOnce) banner('😈 ライバル接近!!<small>赤い矢印が進む向き</small>', 'warn');
         else banner('😈 ライバル接近!!', 'warn');
         rivalWarnedOnce = true;
         sound.play('rivalWarn');
@@ -561,12 +580,12 @@ function onEvent(g, type, d) {
       R.doFlash('#FFFFFF', 0.5);
       if (live) {
         const msg = {
-          poop: ['🎯 うんこ撃破!!', 'ライバルがうんこに激突！ごちそう出現', 'gold', 'rivalKillPoop'],
-          body: ['🚧 通せんぼ!!', '体でブロックした！ごちそう出現', 'good', 'rivalKillBody'],
-          star: ['⭐ スター撃破!!', 'むてきで体当たり！', 'gold', 'rivalKill'],
-          self: ['😈 ライバル自滅!', 'ごちそうが出た！', 'good', 'rivalKill'],
+          poop: ['🎯 うんこ撃破!!', 'ごちそう出現', 'gold', 'rivalKillPoop'],
+          body: ['🚧 通せんぼ!!', 'ごちそう出現', 'good', 'rivalKillBody'],
+          star: ['⭐ スター撃破!!', 'ごちそう出現', 'gold', 'rivalKill'],
+          self: ['😈 ライバル自滅!', 'ごちそう出現', 'good', 'rivalKill'],
         }[d.by];
-        banner(`${msg[0]}<small>${msg[1]}</small>`, msg[2]);
+        banner(`${msg[0]}<small>${msg[1]}</small>`, msg[2], 3);
         sound.play('rivalKill');
         vibe([60, 40, 120]);
         cast(msg[3], true);
@@ -597,7 +616,7 @@ function onEvent(g, type, d) {
       break;
     case 'holdStart':
       if (live) {
-        banner('限界!!<small>ガマンするほどボーナス！ギリギリで出すと2倍！</small>', 'warn');
+        banner('限界!!<small>ギリギリで出すと2倍</small>', 'warn', 3);
         sound.play('holdStart');
         vibe([60, 40, 60]);
         cast('hold', true);
@@ -622,12 +641,12 @@ function onEvent(g, type, d) {
       if (live) {
         if (d.forced) {
           sound.play('forced');
-          banner('もらした…<small>コンボ消滅＆うんこ飛び散り</small>', 'warn');
+          banner('もらした…<small>うんこ飛び散り</small>', 'warn', 3);
           vibe([120, 60, 200]);
           cast('forced', true);
         } else if (d.golden) {
           sound.play('golden');
-          banner('🌟 金のうんこ!<small>8秒後にコインになるよ</small>', 'gold');
+          banner('🌟 金のうんこ!<small>8秒後にコインに</small>', 'gold');
           vibe(40);
           cast('golden', true);
         } else {
@@ -654,7 +673,8 @@ function onEvent(g, type, d) {
       R.burst(d.x + 0.5, d.y + 0.5, { n: 10, type: 'star', colors: ['#FFFFFF', '#FFF59D'], speed: 3, life: 0.8, size: 0.14, gravity: 0 });
       if (live) {
         sound.play('flush');
-        banner('🚽 トイレでできたね!<small>得点3倍＆うんこが残らない</small>', 'good');
+        R.floater(d.x + 0.5, d.y - 1.8, 'スッキリ!🚽', { color: '#fff', stroke: '#2B8ACB', size: 0.56, life: 1.3 });
+        if (d.mess) R.floater(d.x + 0.5, d.y - 2.6, `うんこ${Math.round(d.mess / 15)}個ボーナス +${d.mess}`, { color: '#BDF3FF', size: 0.4, life: 1.5 });
         vibe(40);
         if (d.clutch) clutchFx({ x: d.x + 0.5, y: d.y + 0.5 });
         else cast('toilet');
@@ -667,7 +687,7 @@ function onEvent(g, type, d) {
       R.burst(d.x + 0.5, d.y + 0.5, { n: 12, type: 'star', colors: ['#BDF3FF', '#FFFFFF'], speed: 3, life: 0.6, size: 0.12, gravity: 0 });
       if (live) {
         sound.play('pinpon');
-        toast('🚽 トイレ出現！入ると得点3倍');
+        R.floater(d.x + 0.5, d.y - 0.6, 'トイレ出現!', { color: '#fff', stroke: '#2B8ACB', size: 0.44, life: 1.4 });
       }
       break;
     case 'toiletGone':
@@ -699,7 +719,7 @@ function onEvent(g, type, d) {
           beetle: ['🪲 フンコロガシ!', 'うんこを運んでくれるよ'],
           lunch: ['🍱 給食タイム!', 'エサがいっぱい。食べすぎ注意…'],
         }[d.type];
-        banner(`${m[0]}<small>${m[1]}</small>`, 'good');
+        banner(`${m[0]}<small>${m[1]}</small>`, 'good', 1);
         sound.play(d.type === 'rain' ? 'rain' : 'event');
         if (d.type === 'rain') sound.play('event');
         cast(d.type, true);
@@ -762,7 +782,7 @@ function onEvent(g, type, d) {
 function clutchFx(p) {
   renderer.burst(p.x, p.y, { n: 24, type: 'star', colors: ['#FF6FA5', '#FFE14D', '#FFFFFF'], speed: 6, life: 0.8, size: 0.15, gravity: 0 });
   renderer.doFlash('#FFF6B0', 0.45);
-  banner('😱 ギリギリセーフ!!<small>得点2倍！</small>', 'gold');
+  banner('😱 ギリギリセーフ!!<small>得点2倍</small>', 'gold', 3);
   sound.play('clutch');
   vibe([30, 30, 80]);
   cast('clutch', true);
@@ -867,7 +887,7 @@ function finishRun() {
     allClear = true;
   }
   // うんコイン
-  const coins = { base: Math.floor(score / 25), items: s.coins * 20, missions: missionCoins };
+  const coins = { base: Math.floor(score / 40), items: s.coins * 20, missions: missionCoins };
   coins.total = coins.base + coins.items + coins.missions;
   store.wallet += coins.total;
   T.earned += coins.total;
@@ -881,6 +901,7 @@ function finishRun() {
   };
   renderResult(lastResult);
   screen = 'result';
+  resultAt = performance.now();
   showOverlay('result');
   const party = isRecord || (chal && chal.won);
   if (party) {
@@ -909,7 +930,7 @@ function renderResult(r) {
     }).join('')}</div>`
     : '';
   const st = STAGES[r.stage] || STAGES[0];
-  const modeLine = r.mode === 'daily' ? `📅 ${todayLabel()}のデイリー` : `${MODES[r.mode].icon} ${MODES[r.mode].name}モード`;
+  const modeLine = r.mode === 'daily' ? `☀️ ${seedLabel(r.seed)}のデイリー` : `${MODES[r.mode].icon} ${MODES[r.mode].name}モード`;
   let chal = '';
   if (r.chal) {
     chal = r.chal.won
@@ -978,7 +999,7 @@ function siteUrl() {
 
 function shareText(r) {
   const lines = [];
-  if (r.mode === 'daily') lines.push(`📅今日のうんこスネーク(${todayLabel()})`);
+  if (r.mode === 'daily') lines.push(r.seed === todaySeed() ? `☀️今日のうんこスネーク(${todayLabel()})` : `☀️${seedLabel(r.seed)}のデイリー`);
   else if (r.mode === 'hard') lines.push('🔥げきむずモード');
   lines.push(`💩うんこスネークで${r.score}点！`);
   lines.push(`ランク「${r.rank.name}」${r.ptitle ? `／${r.ptitle}` : ''}`);
@@ -1075,6 +1096,7 @@ function roundRect(c, x, y, w, h, r) {
 }
 
 async function prepareCard(g, r) {
+  const token = ++cardToken;
   try {
     if (document.fonts && document.fonts.load) {
       await Promise.race([document.fonts.load(`900 80px "M PLUS Rounded 1c"`), new Promise((res) => setTimeout(res, 800))]);
@@ -1137,7 +1159,7 @@ async function prepareCard(g, r) {
     c.fillStyle = '#4A2C17';
     c.font = `800 32px ${FONT}`;
     const st = STAGES[r.stage] || STAGES[0];
-    c.fillText(`${r.mode === 'daily' ? `📅 ${todayLabel()}のデイリー` : `${MODES[r.mode].name}モード`} ・ ${st.emoji}${st.name}まで到達`, W / 2, y0 + 20);
+    c.fillText(`${r.mode === 'daily' ? `☀️ ${seedLabel(r.seed)}のデイリー` : `${MODES[r.mode].name}モード`} ・ ${st.emoji}${st.name}まで到達`, W / 2, y0 + 20);
     stroked(`${r.score}点`, W / 2, y0 + 96, 108, '#FF8A3D', '#fff', 0.16);
     c.font = `900 42px ${FONT}`;
     c.fillStyle = '#4A2C17';
@@ -1156,9 +1178,10 @@ async function prepareCard(g, r) {
     c.fillStyle = '#fff';
     c.font = `800 28px ${FONT}`;
     c.fillText('食えば食うほど、逃げ場がなくなる。', W / 2, H - 54);
-    cardBlob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+    if (token === cardToken) cardBlob = blob;
   } catch (e) {
-    cardBlob = null;
+    if (token === cardToken) cardBlob = null;
   }
 }
 
@@ -1300,7 +1323,9 @@ function confirmBuy(kind, item) {
 }
 
 function buy(kind, item) {
-  if (store.wallet < item.price) return;
+  hideConfirm();
+  const owned = kind === 'hat' ? ownsHat(item.id) : ownsPoop(item.id);
+  if (owned || store.wallet < item.price) return;
   store.wallet -= item.price;
   if (kind === 'hat') {
     if (!ownsHat(item.id)) store.owned.hats.push(item.id);
@@ -1485,25 +1510,20 @@ function inputFart() {
   game.fart();
 }
 
-el.poopBtn.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  unlockAudio();
-  inputPoop();
-});
-
-el.fartBtn.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  unlockAudio();
-  inputFart();
-});
+// うんこ・おならボタンは「指をはなしたとき」に発動。指が動いたらスワイプとして扱う
+for (const b of [el.poopBtn, el.fartBtn]) {
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    unlockAudio();
+  });
+}
 
 $$('#dpad button').forEach((b) => {
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
     unlockAudio();
+    lastTapT = 0;
     inputDir(b.dataset.dir);
     b.classList.add('on');
     setTimeout(() => b.classList.remove('on'), 110);
@@ -1512,36 +1532,67 @@ $$('#dpad button').forEach((b) => {
 
 let sw = null;
 let lastTapT = 0;
+let lastTapX = 0;
+let lastTapY = 0;
+const SWIPE_TH = 16;
 app.addEventListener('pointerdown', (e) => {
   if (screen !== 'play' && screen !== 'countdown') return;
-  if (e.target.closest('button')) return;
-  sw = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false, t: performance.now() };
+  const btn = e.target.closest('button');
+  let act = null;
+  if (btn) {
+    if (btn === el.poopBtn) act = 'poop';
+    else if (btn === el.fartBtn) act = 'fart';
+    else return;
+    btn.classList.add('press');
+  }
+  sw = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, id: e.pointerId, moved: false, t: performance.now(), act, btn };
 });
 app.addEventListener('pointermove', (e) => {
   if (!sw || e.pointerId !== sw.id) return;
   const dx = e.clientX - sw.x;
   const dy = e.clientY - sw.y;
-  const th = 16;
-  if (Math.abs(dx) < th && Math.abs(dy) < th) return;
+  if (Math.abs(dx) < SWIPE_TH && Math.abs(dy) < SWIPE_TH) return;
   const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
   inputDir(d);
+  if (!sw.moved && sw.btn) sw.btn.classList.remove('press');
   sw.moved = true;
+  lastTapT = 0;
   sw.x = e.clientX;
   sw.y = e.clientY;
 });
 const endSwipe = (e) => {
   if (!sw || e.pointerId !== sw.id) return;
-  // 動かさずにトン・トン → おならジャンプ
-  if (e.type === 'pointerup' && !sw.moved && performance.now() - sw.t < 280) {
-    const now = performance.now();
-    if (now - lastTapT < 330) {
-      inputFart();
-      lastTapT = 0;
-    } else {
-      lastTapT = now;
-    }
-  }
+  const cur = sw;
   sw = null;
+  if (cur.btn) cur.btn.classList.remove('press');
+  if (e.type !== 'pointerup' || cur.moved) {
+    lastTapT = 0;
+    return;
+  }
+  if (cur.act === 'poop') {
+    lastTapT = 0;
+    inputPoop();
+    return;
+  }
+  if (cur.act === 'fart') {
+    lastTapT = 0;
+    inputFart();
+    return;
+  }
+  // 盤面を動かさずにトン・トン → おならジャンプ
+  const now = performance.now();
+  if (now - cur.t > 250) {
+    lastTapT = 0;
+    return;
+  }
+  if (now - lastTapT < 300 && Math.hypot(cur.x0 - lastTapX, cur.y0 - lastTapY) < 40) {
+    lastTapT = 0;
+    inputFart();
+  } else {
+    lastTapT = now;
+    lastTapX = cur.x0;
+    lastTapY = cur.y0;
+  }
 };
 app.addEventListener('pointerup', endSwipe);
 app.addEventListener('pointercancel', endSwipe);
@@ -1559,7 +1610,7 @@ window.addEventListener('keydown', (e) => {
     if (screen === 'play') {
       e.preventDefault();
       if (!e.repeat) inputPoop();
-    } else if (screen === 'result' && e.code === 'Enter') {
+    } else if (screen === 'result' && e.code === 'Enter' && !e.repeat && performance.now() - resultAt > 800) {
       startGame(modeId);
     }
   } else if (e.code === 'KeyX' || e.code === 'KeyJ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
@@ -1593,6 +1644,14 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('blur', () => pauseGame());
 
+// スマホを横向きにしたら一時停止（縦向きにしてね表示はCSS）
+const landscapeMq = window.matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
+const onLandscape = () => {
+  if (landscapeMq.matches) pauseGame();
+};
+if (landscapeMq.addEventListener) landscapeMq.addEventListener('change', onLandscape);
+else if (landscapeMq.addListener) landscapeMq.addListener(onLandscape);
+
 // ---------- HUD ----------
 const hudCache = {};
 function setText(node, key, v) {
@@ -1621,9 +1680,15 @@ function updateHUD(g) {
   let face;
   let label;
   let color;
-  if (g.holding) {
+  const left = g.mode.holdTime - g.holdT;
+  const clutchNow = g.holding && left <= CLUTCH_WINDOW && g.state === 'playing';
+  if (clutchNow) {
+    face = '🤯';
+    label = '今だ!! ×2';
+    color = '#FFC400';
+  } else if (g.holding) {
     face = '😱';
-    label = `限界!! ${Math.max(0, g.mode.holdTime - g.holdT).toFixed(1)}`;
+    label = `限界!! ${Math.max(0, left).toFixed(1)}`;
     color = '#FF4D4D';
   } else if (gauge >= 75) {
     face = '😖';
@@ -1655,15 +1720,17 @@ function updateHUD(g) {
     el.gaugeFill.style.backgroundColor = color;
     el.poopBtn.style.setProperty('--gc', color);
   }
-  el.gaugeRow.classList.toggle('hold', g.holding);
+  el.gaugeRow.classList.toggle('hold', g.holding && !clutchNow);
+  el.gaugeRow.classList.toggle('clutch', clutchNow);
+  el.poopBtn.classList.toggle('clutch', clutchNow);
   const can = gauge >= POOP_MIN && g.state === 'playing';
-  const cls = `${can ? 'ready' : 'disabled'}${tier && tier.tiles >= 2 ? ' lv3' : ''}${g.holding ? ' hold' : ''}`;
+  const cls = `${can ? 'ready' : 'disabled'}${tier && tier.tiles >= 2 ? ' lv3' : ''}${g.holding && !clutchNow ? ' hold' : ''}`;
   if (hudCache.pcls !== cls) {
     hudCache.pcls = cls;
     el.poopBtn.classList.remove('ready', 'disabled', 'lv3', 'hold');
     cls.split(' ').forEach((c) => c && el.poopBtn.classList.add(c));
   }
-  setText(el.poopTxt, 'ptxt', g.holding ? 'もれる!!' : tier ? tier.short : 'まだ');
+  setText(el.poopTxt, 'ptxt', clutchNow ? '今だ!!' : g.holding ? 'もれる!!' : tier ? tier.short : 'まだ');
   setText(el.poopCount, 'pc', `💩×${g.poops.length}`);
   setText(el.lenCount, 'lc', `🐍 ${g.body.length}`);
 
@@ -1683,10 +1750,21 @@ function updateHUD(g) {
 
 // ---------- ループ ----------
 let last = performance.now();
+// 盤面が動く画面（それ以外はメニューの裏なので描画を止めて電池を節約）
+const LIVE_SCREENS = new Set(['title', 'countdown', 'play', 'dead']);
+let drawnScreen = '';
+let fadeChips = false;
+let fadeCaster = false;
+
 function frame(nowMs) {
   const dt = Math.min(0.05, Math.max(0, (nowMs - last) / 1000));
   last = nowMs;
   const now = nowMs / 1000;
+  const liveScreen = LIVE_SCREENS.has(screen);
+  if (screen !== drawnScreen) {
+    drawnScreen = screen;
+    needDraw = true;
+  }
 
   if (game) {
     if (screen === 'countdown') {
@@ -1697,11 +1775,11 @@ function frame(nowMs) {
         screen = 'play';
         const first = game.state === 'ready';
         if (first) game.state = 'playing';
-        banner('GO!', 'big');
+        banner('GO!', 'big', 3);
         sound.play('count', 1);
         if (first) cast('start', true);
       } else if (cur !== prev) {
-        banner(String(cur), 'big');
+        banner(String(cur), 'big', 3);
         sound.play('count', 0);
       }
     } else if (screen === 'play') {
@@ -1725,7 +1803,7 @@ function frame(nowMs) {
         if (challenge && !challenge.won && game.score > challenge.score) {
           challenge.won = true;
           el.bestBox.classList.add('win');
-          banner('⚔️ 挑戦状クリア!!<small>まだまだのばせ！</small>', 'gold');
+          banner('⚔️ 挑戦状クリア!!<small>まだまだのばせ</small>', 'gold', 3);
           sound.play('record');
           vibe([40, 40, 120]);
         }
@@ -1743,7 +1821,7 @@ function frame(nowMs) {
       deadT += dt;
       if (deadT > 1.5) finishRun();
     }
-  } else if (demo) {
+  } else if (demo && liveScreen) {
     if (demo.state === 'playing') demo.update(dt);
     else {
       demoDeadT += dt;
@@ -1751,11 +1829,20 @@ function frame(nowMs) {
     }
   }
 
-  renderer.update(dt);
   const g = activeGame();
-  if (g) {
+  if (g && (liveScreen || needDraw)) {
+    needDraw = false;
+    renderer.update(dt);
     renderer.draw(g, { now, skin: currentSkin(), deadT: game ? deadT : demoDeadT, hat: currentHat() });
     updateHUD(g);
+    // 頭が近づいたら上のチップと下の実況をうすくする
+    if (game && g === game && g.body.length) {
+      const h = g.body[0];
+      const fc = h.y <= 1 && h.x <= g.cols * 0.7;
+      const fk = h.y >= g.rows - 2;
+      if (fc !== fadeChips) el.chips.classList.toggle('faded', (fadeChips = fc));
+      if (fk !== fadeCaster) el.caster.classList.toggle('faded', (fadeCaster = fk));
+    }
   }
   requestAnimationFrame(frame);
 }

@@ -5,7 +5,7 @@ export const DAILY_ROWS = 21;
 export const POOP_MIN = 25; // これ以上たまったらうんこできる
 export const MIN_LEN = 3; // 体の最短の長さ
 export const MAX_FARTS = 3; // おならストックの上限
-export const CLUTCH_WINDOW = 0.75; // 限界の何秒前までが「ギリギリ」か
+export const CLUTCH_WINDOW = 0.8; // 限界の何秒前までが「ギリギリ」か
 
 export const DIRS = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
 export const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
@@ -27,7 +27,7 @@ export const MODES = {
     baseInterval: 135, minInterval: 72, levelStep: 6, holdTime: 3.5, wrap: false, gaugeMul: 1.25, rivalLevel: 2, scoreMul: 1.5,
   },
   daily: {
-    id: 'daily', name: 'デイリー', icon: '📅',
+    id: 'daily', name: 'デイリー', icon: '☀️',
     desc: '今日だけのステージ。岩と先客うんこに注意！',
     baseInterval: 160, minInterval: 88, levelStep: 7, holdTime: 5, wrap: false, gaugeMul: 1, rivalLevel: 3, scoreMul: 1, daily: true,
   },
@@ -54,7 +54,7 @@ export const ITEM_DEFS = {
   spicy: { emoji: '🌶️', name: '激辛とうがらし', desc: 'おなかピーピー！8秒間スコア2倍', special: true, life: 9, glow: '#FF4D4D' },
   pill: { emoji: '💊', name: '整腸剤', desc: '便意がスーッとひく', special: true, life: 9, glow: '#5CD6FF' },
   star: { emoji: '⭐', name: 'スター', desc: '7秒間むてき。うんこも岩もライバルもこわせる', special: true, life: 8, glow: '#FFE14D' },
-  paper: { emoji: '🧻', name: 'トイレットペーパー', desc: '近くのうんこを4つおそうじ', special: true, life: 10, glow: '#FFFFFF' },
+  paper: { emoji: '🧻', name: 'トイレットペーパー', desc: '近くのうんこを3つおそうじ', special: true, life: 10, glow: '#FFFFFF' },
   mushroom: { emoji: '🍄', name: '毒キノコ', desc: '操作があべこべに！（でも高得点）', special: true, life: 9, glow: '#C77DFF' },
   gbanana: { emoji: '🍌', name: '金のバナナ', desc: '次のうんこが金色に。8秒たつとコインに！', special: true, life: 8, glow: '#FFC400' },
   coin: { emoji: '🪙', name: '金のうんこコイン', desc: '拾うと+300点＆うんコイン+20', special: false, life: 10, glow: '#FFC400' },
@@ -62,13 +62,13 @@ export const ITEM_DEFS = {
 };
 
 export const EXTRA_HELP = [
-  { emoji: '🚽', name: 'トイレ', desc: 'ときどき出現。入るとうんこが残らず、得点3倍！' },
+  { emoji: '🚽', name: 'トイレ', desc: 'たまに出現。入るとうんこが残らず得点3倍！盤面のうんこが多いほどボーナス' },
   { emoji: '😈', name: 'ライバルスネーク', desc: 'エサを横取りして、うんこをまき散らす（35秒で乾いて消える）。しっぽ側にうんこを置いたり体で通せんぼしてたおせ！自分からぶつかるとアウト' },
-  { emoji: '💨', name: 'おならジャンプ', desc: 'ストックを使って2マス飛びこえる。うんこ・体・ライバルもよけられる' },
-  { emoji: '😱', name: 'ギリギリうんこ', desc: '限界まぎわ（残り0.7秒）で出すと得点2倍！' },
+  { emoji: '💨', name: 'おならジャンプ', desc: 'ストックを使って2マス飛びこえる。うんこ・体・ライバルもよけられるけど、便意が少し上がる' },
+  { emoji: '😱', name: 'ギリギリうんこ', desc: '限界まぎわ（残り0.8秒・ゲージが「今だ!!」）で出すと得点2倍！' },
   { emoji: '🪰', name: 'ハエ', desc: '古いうんこにたかる。食べると+20点' },
   { emoji: '🪲', name: 'フンコロガシ', desc: 'たまにやってきて、うんこを運んでくれる' },
-  { emoji: '🌧️', name: '大雨', desc: 'うんこがいくつか流される' },
+  { emoji: '🌧️', name: '大雨', desc: 'うんこだらけになると降る。3割くらい流される' },
   { emoji: '🍱', name: '給食タイム', desc: 'エサが大量発生。食べすぎ注意！' },
   { emoji: '🪨', name: '岩', desc: 'デイリーモードに登場。ぶつかるとアウト' },
 ];
@@ -109,7 +109,7 @@ export const ACHIEVEMENTS = [
   { id: 'mushroom', icon: '🍄', name: 'あべこべ上等', desc: '毒キノコを食べる', test: (s, T) => T.mushrooms >= 1 },
   { id: 'traveler', icon: '🗺️', name: '世界旅行', desc: 'ステージ4（夕焼け）に到達', test: (s) => s.stage >= 3 },
   { id: 'space', icon: '🪐', name: 'うちゅううんこ', desc: '最後のステージ（うちゅう）に到達', test: (s) => s.stage >= STAGES.length - 1 },
-  { id: 'daily', icon: '📅', name: '毎日うんこ', desc: 'デイリーで遊ぶ', test: (s) => s.mode === 'daily' && s.foods >= 1 },
+  { id: 'daily', icon: '☀️', name: '毎日うんこ', desc: 'デイリーで遊ぶ', test: (s) => s.mode === 'daily' && s.foods >= 1 },
   { id: 'missions_all', icon: '📋', name: '皆勤賞', desc: '1日のミッションを全部クリア', test: (s, T) => T.missionDays >= 1 },
   { id: 'challenger', icon: '🤺', name: '挑戦状に勝利', desc: 'とどいた挑戦状の点数をこえる', test: (s, T) => T.challengeWins >= 1 },
   { id: 'fashion', icon: '🛍️', name: 'おしゃれさん', desc: 'きせかえを買う', test: (s, T) => T.buys >= 1 },
@@ -152,7 +152,7 @@ export const HATS = [
   { id: 'helmet', name: 'ヘルメット', emoji: '⛑️', price: 300 },
   { id: 'straw', name: 'むぎわら', emoji: '👒', price: 350 },
   { id: 'unko', name: 'うんこヘッド', emoji: '💩', price: 400 },
-  { id: 'crown', name: 'おうかん', emoji: '👑', price: 600 },
+  { id: 'crown', name: 'おうかん', emoji: '👑', price: 1000 },
 ];
 
 export const POOP_STYLES = [
@@ -162,7 +162,7 @@ export const POOP_STYLES = [
   { id: 'soda', name: 'ソーダ', price: 250, pal: { base: '#4FA9E8', mid: '#69BBF0', top: '#88CDF6', hi: 'rgba(255,255,255,.75)', line: '#22609A' } },
   { id: 'choco', name: 'ビターチョコ', price: 250, pal: { base: '#5B3418', mid: '#6A3E1F', top: '#7A4926', hi: 'rgba(255,210,170,.45)', line: '#2E1608' } },
   { id: 'lemon', name: 'レモン', price: 300, pal: { base: '#F2CD2B', mid: '#F6D94F', top: '#FAE577', hi: 'rgba(255,255,255,.8)', line: '#9C7A00' } },
-  { id: 'rainbow', name: 'にじいろ', price: 700, pal: { base: '#FF6B6B', mid: '#FFC93C', top: '#5EC8F2', hi: 'rgba(255,255,255,.8)', line: '#6B4C9A' } },
+  { id: 'rainbow', name: 'にじいろ', price: 1200, pal: { base: '#FF6B6B', mid: '#FFC93C', top: '#5EC8F2', hi: 'rgba(255,255,255,.8)', line: '#6B4C9A' } },
 ];
 
 export const RANKS = [

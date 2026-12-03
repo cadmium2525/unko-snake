@@ -27,3 +27,15 @@ export function todayLabel(d = new Date()) {
 export function todaySeed(d = new Date()) {
   return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 }
+
+// デイリーのシード（YYYYMMDD）から日付の表示を作る
+export function seedLabel(seed) {
+  return `${Math.floor(seed / 100) % 100}/${seed % 100}`;
+}
+
+export function isDateSeed(seed) {
+  const y = Math.floor(seed / 10000);
+  const m = Math.floor(seed / 100) % 100;
+  const d = seed % 100;
+  return y >= 2024 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31;
+}

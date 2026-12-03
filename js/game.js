@@ -93,7 +93,7 @@ export class Game {
     this.state = 'ready';
     this.deathCause = null;
     this.deathAt = null;
-    this.timers = { special: 7, toilet: 15, event: 38 };
+    this.timers = { special: 7, toilet: 20, event: 38 };
     this.farts = 1;
     this.air = 0;
     this.jump = null;
@@ -234,7 +234,7 @@ export class Game {
       ['spicy', L >= 2 ? 11 : 0],
       ['pill', this.gauge >= 40 ? 14 : 4],
       ['star', L >= 2 ? (np >= 6 ? 10 : 5) : 0],
-      ['paper', np >= 3 ? 16 : 0],
+      ['paper', np >= 5 ? 8 : 0],
       ['mushroom', L >= 3 ? 9 : 0],
       ['gbanana', L >= 2 && !this.fx.golden ? 6 : 0],
       ['imo', this.farts < MAX_FARTS ? 12 : 3],
@@ -264,7 +264,7 @@ export class Game {
   triggerEvent() {
     const np = this.poops.length;
     const ev = weighted([
-      ['rain', np >= 6 ? 10 : 0],
+      ['rain', np >= 8 ? 8 : 0],
       ['beetle', np >= 3 && !this.beetle ? 11 : 0],
       ['lunch', 8],
     ], this.rng);
@@ -352,6 +352,7 @@ export class Game {
           const k = this.idx(x, y);
           if (this.poopMap.has(k) || this.rocks.has(k)) continue;
           if (this.body.some((b) => manhattan(b, { x, y }) === 0)) continue;
+          if (this.rival && this.rival.has(x, y)) continue;
           if (manhattan(this.body[0], { x, y }) <= 2) continue;
           around.push({ x, y });
         }
@@ -405,11 +406,13 @@ export class Game {
     if (holdT > this.stats.maxHoldPoop) this.stats.maxHoldPoop = holdT;
     if (clutch) this.stats.clutch++;
     if (tier.key === 'xl') this.stats.xl++;
-    const pts = this.addScore(((tier.pts + Math.floor(holdT * 40)) * 3 + 50 + (golden ? 300 : 0)) * (clutch ? 2 : 1), t.x, t.y, clutch ? 'ギリギリトイレ!!' : 'トイレ×3!');
+    // 盤面にうんこが多いほどトイレのありがたみが増す
+    const mess = this.poops.length * 15;
+    const pts = this.addScore(((tier.pts + Math.floor(holdT * 40)) * 3 + 50 + mess + (golden ? 300 : 0)) * (clutch ? 2 : 1), t.x, t.y, clutch ? 'ギリギリトイレ!!' : 'トイレ×3!');
     this.fx.relief = 1.6;
     this.toilet = null;
-    this.timers.toilet = this.rng.range(16, 26);
-    this.emit('toilet', { x: t.x, y: t.y, tier, pts, golden, clutch });
+    this.timers.toilet = this.rng.range(22, 34);
+    this.emit('toilet', { x: t.x, y: t.y, tier, pts, golden, clutch, mess });
   }
 
   cleanNearest(n) {
@@ -427,7 +430,7 @@ export class Game {
       const j = this.rng.int(i + 1);
       [list[i], list[j]] = [list[j], list[i]];
     }
-    const n = Math.ceil(list.length * 0.4);
+    const n = Math.ceil(list.length * 0.3);
     for (let i = 0; i < n; i++) {
       this.removePoop(list[i]);
       this.emit('wash', list[i]);
@@ -505,7 +508,7 @@ export class Game {
         this.addScore(30, x, y, 'むてき!');
         break;
       case 'paper':
-        this.cleanNearest(4);
+        this.cleanNearest(3);
         this.addScore(20, x, y, 'おそうじ!');
         break;
       case 'mushroom':
@@ -606,6 +609,8 @@ export class Game {
     this.stats.jumps++;
     const tail = this.body[this.body.length - 1];
     this.emit('jump', { x: tail.x, y: tail.y, hx: this.body[0].x, hy: this.body[0].y });
+    // 力むとお腹にくる
+    this.addGauge(12);
     return true;
   }
 
@@ -907,7 +912,7 @@ export class Game {
     if (!this.toilet) {
       this.timers.toilet -= dt * (this.gauge >= 75 ? 2 : 1);
       if (this.timers.toilet <= 0) {
-        this.timers.toilet = this.rng.range(16, 26);
+        this.timers.toilet = this.rng.range(22, 34);
         this.spawnToilet();
       }
     } else if (this.time - this.toilet.born > this.toilet.life) {

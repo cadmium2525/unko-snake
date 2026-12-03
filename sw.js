@@ -1,5 +1,5 @@
 // オフラインでも遊べるようにするService Worker
-const VERSION = 'unko-snake-v2';
+const VERSION = 'unko-snake-v3';
 const ASSETS = [
   './',
   './index.html',

@@ -85,9 +85,8 @@ function playerBlocked(g) {
   const r = g.rival;
   if (r && r.body.length) {
     for (const b of r.body) m[g.idx(b.x, b.y)] = 1;
-    // ライバルの頭の前も避ける
-    const n = g.neighbor(r.body[0].x, r.body[0].y, DIRS[r.nextDir || r.dir]);
-    if (n) m[g.idx(n.x, n.y)] = 1;
+    // ライバルが進む予定のマスも避ける
+    for (const c of r.planCells ? r.planCells() : []) m[g.idx(c.x, c.y)] = 1;
   }
   return m;
 }

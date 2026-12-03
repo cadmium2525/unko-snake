@@ -214,7 +214,7 @@ export class Renderer {
 
   fit(availW, availH, dprOverride) {
     const cell = Math.max(6, Math.floor(Math.min(availW / this.cols, availH / this.rows)));
-    const dpr = dprOverride || Math.min(window.devicePixelRatio || 1, 2.5);
+    const dpr = dprOverride || Math.min(window.devicePixelRatio || 1, 2);
     const W = cell * this.cols;
     const H = cell * this.rows;
     if (cell === this.cell && dpr === this.dpr && W === this.W && H === this.H && this.canvas.width === Math.round(W * dpr)) return;
@@ -673,29 +673,44 @@ export class Renderer {
       this.drawEmoji(ctx, '😈', cx, cy, c * (blink ? 0.9 : 0.75));
       // 進んでくる方向の矢印
       const d = DIRV[e.dir];
-      ctx.save();
-      ctx.translate(cx + d.x * c, cy + d.y * c);
-      ctx.rotate(DIR_ANG[e.dir]);
-      ctx.fillStyle = `rgba(255,61,110,${blink ? 0.85 : 0.4})`;
-      ctx.beginPath();
-      ctx.moveTo(c * 0.3, 0);
-      ctx.lineTo(-c * 0.18, -c * 0.26);
-      ctx.lineTo(-c * 0.18, c * 0.26);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      this.drawArrow(ctx, cx + d.x * c, cy + d.y * c, e.dir, `rgba(255,61,110,${blink ? 0.85 : 0.4})`);
       return;
     }
     if (r.state !== 'alive' || !r.body.length) return;
     const t = g.state === 'playing' ? r.progress() : 1;
     let alpha = 1;
     if (r.left < 3 && Math.floor(now * 8) % 2 === 0) alpha = 0.4;
+    // 次に進むマスを矢印で予告（読めば避けられる・罠にはめられる）
+    if (g.state === 'playing') {
+      const cells = r.planCells();
+      const pulse = 0.75 + 0.25 * Math.sin(now * 10);
+      cells.forEach((p, i) => {
+        const a = (i === 0 ? 0.8 : 0.4) * pulse;
+        this.drawArrow(ctx, (p.x + 0.5) * c, (p.y + 0.5) * c, p.dir, `rgba(255,61,110,${a.toFixed(2)})`, i === 0 ? 1 : 0.8);
+      });
+    }
     this.drawSnake(ctx, g, t, now, RIVAL_SKIN, 0, r, { rival: true, alpha });
     if (r.poopNext && r.body.length > 1) {
       const tl = r.body[r.body.length - 1];
       const bob = Math.abs(Math.sin(now * 8)) * c * 0.15;
       this.drawEmoji(ctx, '💩', (tl.x + 0.5) * c, (tl.y - 0.15) * c - bob, c * 0.5, 0.85);
     }
+  }
+
+  drawArrow(ctx, x, y, dir, color, scale = 1) {
+    const c = this.cell * scale;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(DIR_ANG[dir]);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(c * 0.3, 0);
+    ctx.lineTo(-c * 0.18, -c * 0.26);
+    ctx.lineTo(-c * 0.06, 0);
+    ctx.lineTo(-c * 0.18, c * 0.26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   // ---- ヘビ ----
